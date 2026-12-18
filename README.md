@@ -129,7 +129,12 @@ EMAIL_PORT=465
 EMAIL_USE_SSL=true
 EMAIL_HOST_USER=docs@mintbig.com
 EMAIL_HOST_PASSWORD=<mailbox password>
+CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name>
+CLOUDINARY_FOLDER=inkwell
 ```
+- `CLOUDINARY_URL` is on the Cloudinary dashboard (*API Keys → API environment variable*). Without it, pasting
+  images shows "Image uploads aren't set up yet". Locally, use `CLOUDINARY_FOLDER=inkwell-dev` so test uploads
+  stay apart from production.
 - Create the mailbox `docs@mintbig.com` in *Email Accounts* first (or use another one you have).
 - URL-encode special characters (`@ : / # ?`) in the DB password inside `DATABASE_URL`.
 - Then: `chmod 600 ~/inkwell/.env`

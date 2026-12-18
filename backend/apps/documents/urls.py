@@ -9,6 +9,7 @@ urlpatterns = [
     path(f"{P}/documents", views.DocumentListView.as_view()),
     path(f"{P}/documents/upload", views.DocumentUploadView.as_view()),
     path(f"{P}/documents/reorder", views.DocumentReorderView.as_view()),
+    path(f"{P}/images", views.ImageUploadView.as_view()),
     path(D, views.DocumentDetailView.as_view()),
     path(f"{D}/publish", views.PublishView.as_view()),
     path(f"{D}/versions", views.VersionListView.as_view()),

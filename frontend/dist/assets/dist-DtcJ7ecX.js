@@ -1,0 +1,1 @@
+export{g as javascript}from"./DocumentEditor-C6Be_i1u.js";

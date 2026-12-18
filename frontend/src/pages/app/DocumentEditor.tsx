@@ -3,7 +3,7 @@ import { languages } from '@codemirror/language-data'
 import { EditorView } from '@codemirror/view'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import CodeMirror from '@uiw/react-codemirror'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, formErrors } from '../../api/client'
 import { useProject, useSections } from '../../api/clients'
@@ -11,6 +11,7 @@ import {
   fetchVersion,
   projectPath,
   saveDocument,
+  uploadImage,
   useDocument,
   useDocumentMutations,
   useVersions,
@@ -19,16 +20,18 @@ import {
 } from '../../api/documents'
 import ConfirmButton from '../../components/ConfirmButton'
 import Diff from '../../components/Diff'
+import { ImageSlotContext } from '../../components/imageSlots'
 import { Alert } from '../../components/form'
 import Markdown from '../../components/Markdown'
 import SlugField from '../../components/SlugField'
+import { pasteExtension } from '../../lib/editorPaste'
 import NotFound from '../NotFound'
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict'
 type Pane = 'split' | 'write' | 'preview'
 type Side = null | 'history' | 'settings' | 'publish'
 
-const extensions = [markdown({ codeLanguages: languages }), EditorView.lineWrapping]
+const baseExtensions = [markdown({ codeLanguages: languages }), EditorView.lineWrapping]
 const AUTOSAVE_MS = 1200
 
 function nextLabel(latest: string | null, bump: 'minor' | 'major') {
@@ -302,6 +305,39 @@ function Editor({ client, project, initial }: { client: string; project: string;
     }
   }, [save])
 
+  // ---- images: paste/drop into the editor, or fill a missing-image slot in the preview
+  const upload = useCallback(async (file: Blob) => {
+    try {
+      return (await uploadImage(client, project, file, slugRef.current)).url
+    } catch (e) {
+      throw new Error(formErrors(e).general ?? Object.values(formErrors(e).fields)[0] ?? 'Upload failed.')
+    }
+  }, [client, project])
+
+  // `upload` reads refs only when called, not during render.
+  const extensions = useMemo(
+    // oxlint-disable-next-line react/refs
+    () => [...baseExtensions, pasteExtension(upload, (msg) => setNotice(msg))],
+    [upload],
+  )
+
+  const fillSlot = useCallback(async (src: string, file: File) => {
+    const url = await upload(file)
+    const forms = Array.from(new Set([src, decodeURI(src), encodeURI(src)]))
+    let out = latest.current.content
+    let found = false
+    for (const f of forms) {
+      for (const [a, b] of [[`](${f})`, `](${url})`], [`](<${f}>)`, `](${url})`], [`](${f} "`, `](${url} "`]]) {
+        if (out.includes(a)) {
+          out = out.split(a).join(b)
+          found = true
+        }
+      }
+    }
+    if (found) setContent(out)
+    if (!found) setNotice(`Uploaded, but couldn't find "${src}" in the text. Link: ${url}`)
+  }, [upload])
+
   function adopt(d: DocDetail) {
     rev.current = d.draft_revision
     saved.current = { title: d.title, content: d.draft_content }
@@ -395,7 +431,9 @@ function Editor({ client, project, initial }: { client: string; project: string;
         {pane !== 'write' && (
           <div className="editor-preview">
             <h1 className="preview-title">{title}</h1>
-            <Markdown>{content}</Markdown>
+            <ImageSlotContext.Provider value={meta.can_edit ? fillSlot : null}>
+              <Markdown>{content}</Markdown>
+            </ImageSlotContext.Provider>
           </div>
         )}
         {side && (

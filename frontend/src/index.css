@@ -313,3 +313,11 @@ a.list-main:hover strong { color: var(--accent); }
 }
 .editor-write > div { height: 100%; }
 .editor-write .cm-editor.cm-focused { outline: none; }
+
+/* ---- step 5: image slots ---- */
+.image-slot { flex-direction: column; gap: 0.25rem; text-align: center; max-width: 100%; }
+.image-slot code { font-size: 0.78rem; word-break: break-all; }
+.image-slot.fillable { cursor: pointer; border-color: var(--accent); color: var(--accent); background: #f4f7fb; }
+.image-slot.fillable:hover, .image-slot.fillable:focus, .image-slot.over { background: #e8eef5; outline: none; border-style: solid; }
+.image-slot.uploading { color: var(--muted); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.55; } }

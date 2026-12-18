@@ -98,3 +98,25 @@ class DocumentVersion(models.Model):
         if self.pk and not kwargs.pop("force_update_allowed", False):
             raise ValueError("Published versions can't be changed.")
         super().save(*args, **kwargs)
+
+
+class Image(models.Model):
+    """An image uploaded to Cloudinary from the editor (paste, drop or image slot)."""
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="images")
+    document = models.ForeignKey(Document, null=True, blank=True, on_delete=models.SET_NULL, related_name="images")
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    public_id = models.CharField(max_length=255, unique=True)
+    url = models.URLField(max_length=500)
+    original_name = models.CharField(max_length=255, blank=True)
+    content_type = models.CharField(max_length=40)
+    width = models.PositiveIntegerField(null=True)
+    height = models.PositiveIntegerField(null=True)
+    bytes = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.url

@@ -160,3 +160,14 @@ export const useReaderDoc = (client: string, project: string, slug: string | und
   })
 
 export const resolvePath = (path: string) => api<{ path: string }>(`reader/resolve?path=${enc(path)}`)
+
+// ------------------------------------------------------------ images
+
+export type UploadedImage = { url: string; width: number | null; height: number | null }
+
+export function uploadImage(client: string, project: string, file: File | Blob, document?: string) {
+  const form = new FormData()
+  form.append('file', file, file instanceof File ? file.name : 'pasted.png')
+  if (document) form.append('document', document)
+  return api<UploadedImage>(`${projectPath(client, project)}/images`, { method: 'POST', body: form })
+}

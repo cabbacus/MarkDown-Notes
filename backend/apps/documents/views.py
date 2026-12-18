@@ -1,20 +1,23 @@
 import re
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.clients import access
 from apps.clients.models import Section
 from apps.clients.views import get_project, require_project_edit
 
+from . import images
 from . import serializers as s
 from . import services
-from .models import Document, DocumentVersion, parse_version
+from .models import Document, DocumentVersion, Image, parse_version
 
 MAX_UPLOAD_BYTES = 1024 * 1024
 AUTO_SLUG_RE = re.compile(r"^untitled(-\d+)?$")
@@ -288,3 +291,29 @@ class ResolvePathView(APIView):
             raise NotFound("No redirect for this path.")
         return Response({"path": target})
 
+
+
+class ImageUploadView(APIView):
+    """Paste/drop/image-slot uploads → Cloudinary. Returns the URL to put in the Markdown."""
+
+    parser_classes = [MultiPartParser]
+    throttle_scope = "image_upload"
+
+    throttle_classes = [ScopedRateThrottle]
+
+    def post(self, request, client_slug, project_slug):
+        project = get_project(request, client_slug, project_slug)
+        require_project_edit(request, project)
+        f = request.FILES.get("file")
+        kind = images.validate(f)
+        doc = None
+        if request.data.get("document"):
+            doc = Document.objects.alive().filter(project=project, slug=request.data["document"]).first()
+        folder = f"{settings.CLOUDINARY_FOLDER}/{project.client.slug}/{project.slug}"
+        r = images.upload(f, folder)
+        img = Image.objects.create(
+            project=project, document=doc, uploaded_by=request.user, public_id=r["public_id"],
+            url=images.optimized_url(r["secure_url"]), original_name=(f.name or "")[:255], content_type=kind,
+            width=r.get("width"), height=r.get("height"), bytes=r.get("bytes") or f.size,
+        )
+        return Response({"url": img.url, "width": img.width, "height": img.height}, status=status.HTTP_201_CREATED)

@@ -6,3 +6,4 @@ whitenoise>=6.8,<7
 # Database drivers: production on cPanel uses MySQL/MariaDB (cPanel's PostgreSQL is 9.6, too old).
 PyMySQL>=1.1,<2
 psycopg[binary]>=3.2,<4
+cloudinary>=1.41,<2       # image uploads (pasted/dropped screenshots)

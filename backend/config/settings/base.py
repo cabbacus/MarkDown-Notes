@@ -127,6 +127,7 @@ REST_FRAMEWORK = {
         "login": env("THROTTLE_LOGIN", default="10/min"),
         "password_reset": env("THROTTLE_PASSWORD_RESET", default="5/hour"),
         "token": env("THROTTLE_TOKEN", default="30/min"),
+        "image_upload": env("THROTTLE_IMAGE_UPLOAD", default="200/hour"),
     },
 }
 
@@ -144,3 +145,8 @@ LOGGING = {
 }
 
 APP_VERSION = env("APP_VERSION", default="dev")
+
+# Images: pasted/dropped screenshots go to Cloudinary (cloudinary://<key>:<secret>@<cloud_name>)
+CLOUDINARY_URL = env("CLOUDINARY_URL", default="")
+CLOUDINARY_FOLDER = env("CLOUDINARY_FOLDER", default="inkwell")
+IMAGE_MAX_BYTES = env.int("IMAGE_MAX_BYTES", default=10 * 1024 * 1024)
