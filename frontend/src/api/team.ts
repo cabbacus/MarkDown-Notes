@@ -9,6 +9,7 @@ export type TeamUser = {
   role: Role
   is_active: boolean
   must_change_password: boolean
+  two_factor_enabled: boolean
   last_login: string | null
   date_joined: string
 }
@@ -45,6 +46,12 @@ export function useUpdateUser() {
       patch<TeamUser>(`users/${id}`, body),
     onSuccess: invalidate,
   })
+}
+
+/** Admin: turn off someone's two-step sign-in (lost phone and recovery codes). */
+export function useResetTwoFactor() {
+  const invalidate = useInvalidate('users')
+  return useMutation({ mutationFn: (id: number) => post<TeamUser>(`users/${id}/reset-2fa`), onSuccess: invalidate })
 }
 
 export function useCreateUser() {

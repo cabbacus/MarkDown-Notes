@@ -7,7 +7,7 @@ import {
   useInvites,
   useResendInvite,
   useRevokeInvite,
-  useUpdateUser,
+  useResetTwoFactor, useUpdateUser,
   useUsers,
   type TeamUser,
 } from '../../api/team'
@@ -157,7 +157,8 @@ function PendingInvites() {
 
 function UserRow({ user, isSelf }: { user: TeamUser; isSelf: boolean }) {
   const update = useUpdateUser()
-  const error = update.error ? formErrors(update.error).general : undefined
+  const reset2fa = useResetTwoFactor()
+  const error = update.error ? formErrors(update.error).general : reset2fa.error ? formErrors(reset2fa.error).general : undefined
   return (
     <tr className={user.is_active ? '' : 'inactive'}>
       <td>
@@ -171,9 +172,15 @@ function UserRow({ user, isSelf }: { user: TeamUser; isSelf: boolean }) {
       <td>
         {user.is_active ? <span className="badge badge-pending">active</span> : <span className="badge badge-revoked">disabled</span>}
         {user.must_change_password && <div className="muted small">temporary password</div>}
+        {user.two_factor_enabled && <div className="muted small">two-step sign-in</div>}
       </td>
       <td>{fmtDate(user.last_login)}</td>
       <td className="actions">
+        {!isSelf && user.two_factor_enabled && (
+          <ConfirmButton onConfirm={() => reset2fa.mutate(user.id)} confirmLabel="Turn off their two-step sign-in?">
+            Reset 2FA
+          </ConfirmButton>
+        )}{' '}
         {!isSelf &&
           (user.is_active ? (
             <ConfirmButton onConfirm={() => update.mutate({ id: user.id, is_active: false })} confirmLabel="Disable?">Disable</ConfirmButton>

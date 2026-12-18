@@ -8,8 +8,10 @@ import { useNotes, type Anchor, type Thread } from '../../api/notes'
 import NotesPanel from '../../components/NotesPanel'
 import { anchorFromSelection, paintHighlights, rangeForAnchor } from '../../lib/anchors'
 import AuthCard from '../../layouts/AuthCard'
-import { resolvePath, useReaderDoc, useReaderTree, type ReaderTree, type TreeDoc } from '../../api/documents'
+import { resolvePath, useReaderDoc, useReaderTree, useSearch, type ReaderTree, type TreeDoc } from '../../api/documents'
 import Diff from '../../components/Diff'
+import SearchResults from '../../components/SearchResults'
+import { useDebounced } from '../../lib/search'
 import Markdown from '../../components/Markdown'
 import { headingsOf } from '../../lib/headings'
 import NotFound from '../NotFound'
@@ -86,12 +88,23 @@ function Sidebar({ tree, docSlug, version, open, onNavigate }: {
       canEdit={tree.can_edit} onNavigate={onNavigate} />
   ))
   const visible = (docs: TreeDoc[]) => docs.some((d) => d.latest_version || tree.can_edit)
+  const [q, setQ] = useState('')
+  const query = useDebounced(q)
+  const searching = q.trim().length >= 2
+  const results = useSearch(searching ? query : '', tree.client.slug, tree.project.slug)
   return (
     <nav className={`reader-side ${open ? 'open' : ''}`} aria-label="Documents">
       <div className="side-project">
         <span className="muted small">{tree.client.name}</span>
         <Link className="plain" to={base} onClick={onNavigate}><strong>{tree.project.name}</strong></Link>
       </div>
+      <input type="search" className="search-input side-search" placeholder="Search this project…" value={q}
+        aria-label="Search this project" onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && setQ('')} />
+      {searching ? (
+        <SearchResults results={results.data?.results} loading={results.isFetching} canEdit={tree.can_edit}
+          onNavigate={() => { setQ(''); onNavigate() }} />
+      ) : <>
       {tree.sections.filter((s) => visible(s.documents)).map((s) => (
         <div key={s.id} className="tree-section">
           <div className="tree-section-name">{s.name}</div>
@@ -104,6 +117,7 @@ function Sidebar({ tree, docSlug, version, open, onNavigate }: {
           <ul>{list(tree.documents)}</ul>
         </div>
       )}
+      </>}
     </nav>
   )
 }
@@ -267,6 +281,7 @@ function DocumentView({ client, project, docSlug, version, versions }: {
             )}
             <CopyButton text={window.location.origin + window.location.pathname} label="Copy link" />
             <CopyButton text={data.content} label="Copy Markdown" />
+            <button className="btn btn-small" onClick={() => printAsPdf(`${data.title} ${data.label}`)}>Save as PDF</button>
             {data.can_edit && <button className="btn btn-small" onClick={() => navigate(`/app${base}/edit`)}>Edit</button>}
           </div>
         </div>
@@ -348,6 +363,15 @@ function CompareView({ tree, docSlug, range }: { tree: ReaderTree; docSlug: stri
       )}
     </div>
   )
+}
+
+/** The browser's print dialog ("Save as PDF"); the print stylesheet hides everything but the document.
+ *  The tab title becomes the suggested file name while the dialog is open. */
+function printAsPdf(name: string) {
+  const before = document.title
+  document.title = name
+  window.addEventListener('afterprint', () => { document.title = before }, { once: true })
+  window.print()
 }
 
 /** Place the "Add note" button just above the selection, relative to the article. */

@@ -23,12 +23,21 @@ export default function AppLayout() {
           </nav>
         )}
         <div className="spacer" />
+        {!locked && me && (
+          <form className="top-search" role="search" onSubmit={(e) => {
+            e.preventDefault()
+            const q = new FormData(e.currentTarget).get('q')?.toString().trim()
+            if (q) navigate(`/app/search?q=${encodeURIComponent(q)}`)
+          }}>
+            <input type="search" name="q" placeholder="Search…" aria-label="Search documents" />
+          </form>
+        )}
         {me && (
           <div className="user-menu">
             <span className="user-name">
               {me.name || me.email} <span className="badge">{ROLE_LABELS[me.role]}</span>
             </span>
-            {!locked && <NavLink to="/app/account/password">Password</NavLink>}
+            {!locked && <NavLink to="/app/account">Account</NavLink>}
             <button className="btn-link" onClick={() => logout.mutate(undefined, { onSuccess: () => navigate('/login', { replace: true }) })}>
               Sign out
             </button>

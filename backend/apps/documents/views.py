@@ -12,7 +12,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.clients import access
-from apps.clients.models import Section
+from apps.clients.models import Project, Section
 from apps.clients.views import get_project, require_project_edit
 from apps.jobs.registry import enqueue
 from apps.notes.rematch import resolve_in
@@ -20,7 +20,7 @@ from apps.notes.services import open_counts
 from apps.shares.models import clients_for
 from apps.shares.access import can_edit, reader_for
 
-from . import images
+from . import images, search
 from . import serializers as s
 from . import services
 from .models import Document, DocumentVersion, Image, parse_version
@@ -335,6 +335,27 @@ class ReaderDocumentView(ReaderView):
             "viewer": _viewer(reader),
         })
         return Response(data)
+
+
+class ReaderSearchView(ReaderView):
+    """Search inside one project, limited to what this reader can see."""
+
+    throttle_scope = "search"
+
+    def get(self, request, client_slug, project_slug):
+        reader = reader_for(request, client_slug, project_slug)
+        results = search.search(reader.documents(), request.query_params.get("q", ""), include_drafts=reader.is_team)
+        return Response({"results": results})
+
+
+class SearchView(APIView):
+    """Team: search every project you can see."""
+
+    throttle_scope = "search"
+
+    def get(self, request):
+        docs = Document.objects.alive().filter(project__in=Project.objects.visible_to(request.user))
+        return Response({"results": search.search(docs, request.query_params.get("q", ""), include_drafts=True)})
 
 
 class ResolvePathView(ReaderView):

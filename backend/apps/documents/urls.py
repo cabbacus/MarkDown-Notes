@@ -19,4 +19,6 @@ urlpatterns = [
     path(f"reader/{P}", views.ReaderTreeView.as_view()),
     path(f"reader/{D}", views.ReaderDocumentView.as_view()),
     path("reader/resolve", views.ResolvePathView.as_view()),
+    path(f"reader/{P}/search", views.ReaderSearchView.as_view()),
+    path("search", views.SearchView.as_view()),
 ]

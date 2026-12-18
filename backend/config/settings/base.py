@@ -91,6 +91,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = env("TIME_ZONE", default="UTC")
+# Hour (in TIME_ZONE) the daily note summary goes out to people who chose it.
+DAILY_SUMMARY_HOUR = env.int("DAILY_SUMMARY_HOUR", default=8)
 USE_I18N = True
 USE_TZ = True
 
@@ -132,6 +134,7 @@ REST_FRAMEWORK = {
         "token": env("THROTTLE_TOKEN", default="30/min"),
         "image_upload": env("THROTTLE_IMAGE_UPLOAD", default="200/hour"),
         "notes": env("THROTTLE_NOTES", default="120/hour"),
+        "search": env("THROTTLE_SEARCH", default="60/min"),
     },
 }
 

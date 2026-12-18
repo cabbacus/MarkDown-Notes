@@ -7,3 +7,4 @@ whitenoise>=6.8,<7
 PyMySQL>=1.1,<2
 psycopg[binary]>=3.2,<4
 cloudinary>=1.41,<2       # image uploads (pasted/dropped screenshots)
+segno>=1.6,<2             # QR code for two-step sign-in setup (pure Python)

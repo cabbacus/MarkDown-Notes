@@ -33,6 +33,38 @@ def job(kind: str):
     return decorator
 
 
+_recurring: dict[str, Callable[[datetime], datetime]] = {}
+
+
+def recurring(kind: str, next_run: Callable[[datetime], datetime]):
+    """Mark a job kind as recurring: `run_jobs` keeps one queued, due at next_run(now).
+    The handler gets {"due": <ISO time it was due>} in its payload."""
+
+    def decorator(func):
+        job(kind)(func)
+        _recurring[kind] = next_run
+        return func
+
+    return decorator
+
+
+def schedule_recurring(now: datetime | None = None) -> int:
+    """Queue the next run of every recurring job that has none waiting. Returns how many were queued."""
+    from django.utils import timezone
+
+    from .models import Job
+
+    now = now or timezone.now()
+    queued = 0
+    for kind, next_run in _recurring.items():
+        if Job.objects.filter(kind=kind, status__in=[Job.Status.QUEUED, Job.Status.RUNNING]).exists():
+            continue
+        due = next_run(now)
+        Job.objects.create(kind=kind, payload={"due": due.isoformat()}, run_after=due, max_attempts=3)
+        queued += 1
+    return queued
+
+
 def get_handler(kind: str):
     return _handlers.get(kind)
 

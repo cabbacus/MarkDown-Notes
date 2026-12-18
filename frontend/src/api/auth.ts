@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError, post } from './client'
+import { api, ApiError, patch, post } from './client'
 
 export type Role = 'admin' | 'member' | 'viewer'
 
@@ -10,7 +10,12 @@ export type Me = {
   role: Role
   is_admin: boolean
   must_change_password: boolean
+  note_emails: NoteEmails
+  two_factor_enabled: boolean
+  recovery_codes_left: number
 }
+
+export type NoteEmails = 'instant' | 'daily' | 'off'
 
 export type InviteInfo = { email: string; role: Role; invited_by: string | null; expires_at: string }
 
@@ -42,11 +47,56 @@ function useSetMe() {
   }
 }
 
+/** Sign-in step 1. With two-step sign-in on, the answer asks for a code instead of signing in. */
 export function useLogin() {
   const setMe = useSetMe()
   return useMutation({
-    mutationFn: (body: { email: string; password: string }) => post<Me>('auth/login', body),
+    mutationFn: (body: { email: string; password: string }) =>
+      post<Me | { two_factor_required: true }>('auth/login', body),
+    onSuccess: (r) => {
+      if (!('two_factor_required' in r)) setMe(r)
+    },
+  })
+}
+
+/** Sign-in step 2: authenticator code or recovery code. */
+export function useLoginCode() {
+  const setMe = useSetMe()
+  return useMutation({ mutationFn: (code: string) => post<Me>('auth/login/2fa', { code }), onSuccess: setMe })
+}
+
+export function useUpdateMe() {
+  const setMe = useSetMe()
+  return useMutation({
+    mutationFn: (body: { name?: string; note_emails?: NoteEmails }) => patch<Me>('auth/me', body),
     onSuccess: setMe,
+  })
+}
+
+export type TwoFactorSetup = { secret: string; otpauth_uri: string; qr_image: string }
+
+export function useTwoFactorSetup() {
+  return useMutation({ mutationFn: () => post<TwoFactorSetup>('auth/2fa/setup') })
+}
+
+export function useTwoFactorEnable() {
+  const setMe = useSetMe()
+  return useMutation({
+    mutationFn: (code: string) => post<{ recovery_codes: string[]; me: Me }>('auth/2fa/enable', { code }),
+    onSuccess: (r) => setMe(r.me),
+  })
+}
+
+export function useTwoFactorDisable() {
+  const setMe = useSetMe()
+  return useMutation({ mutationFn: (password: string) => post<Me>('auth/2fa/disable', { password }), onSuccess: setMe })
+}
+
+export function useNewRecoveryCodes() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (password: string) => post<{ recovery_codes: string[] }>('auth/2fa/recovery-codes', { password }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ME_KEY }),
   })
 }
 

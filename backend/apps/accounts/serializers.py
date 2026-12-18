@@ -15,10 +15,30 @@ def _check_password(password: str, user=None):
 
 class MeSerializer(serializers.ModelSerializer):
     is_admin = serializers.BooleanField(read_only=True)
+    two_factor_enabled = serializers.BooleanField(read_only=True)
+    recovery_codes_left = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "email", "name", "role", "is_admin", "must_change_password"]
+        fields = ["id", "email", "name", "role", "is_admin", "must_change_password", "note_emails",
+                  "two_factor_enabled", "recovery_codes_left"]
+        read_only_fields = ["id", "email", "role", "must_change_password"]
+
+    def get_recovery_codes_left(self, obj):
+        return len(obj.recovery_codes or []) if obj.two_factor_enabled else 0
+
+
+class TwoFactorCodeSerializer(serializers.Serializer):
+    code = serializers.CharField(max_length=20)
+
+
+class PasswordConfirmSerializer(serializers.Serializer):
+    password = serializers.CharField(trim_whitespace=False)
+
+    def validate_password(self, value):
+        if not self.context["request"].user.check_password(value):
+            raise serializers.ValidationError("Password is incorrect.")
+        return value
 
 
 class LoginSerializer(serializers.Serializer):
@@ -104,10 +124,13 @@ class InviteSerializer(serializers.ModelSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
+    two_factor_enabled = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = User
-        fields = ["id", "email", "name", "role", "is_active", "must_change_password", "last_login", "date_joined"]
-        read_only_fields = ["email", "must_change_password", "last_login", "date_joined"]
+        fields = ["id", "email", "name", "role", "is_active", "must_change_password", "last_login", "date_joined",
+                  "two_factor_enabled"]
+        read_only_fields = ["email", "must_change_password", "last_login", "date_joined", "two_factor_enabled"]
 
 
 class UserCreateSerializer(serializers.ModelSerializer):

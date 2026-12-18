@@ -1,0 +1,11 @@
+{% autoescape off %}Clients wrote {{ count }} note{{ count|pluralize }} in the last day.
+{% for p in projects %}
+== {{ p.name }} ({{ p.client }}) ==
+{% for n in p.notes %}
+{{ n.author }} {% if n.is_reply %}replied on{% else %}added a note on{% endif %} {{ n.document }} {{ n.version }}{% if n.quote %}
+"{{ n.quote }}"{% endif %}
+{{ n.body|truncatechars:600 }}
+{{ n.link }}
+{% endfor %}{% endfor %}
+Change how often you get these: {{ settings_link }}
+{% endautoescape %}

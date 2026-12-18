@@ -8,6 +8,11 @@ urlpatterns = [
     path("auth/me", v.MeView.as_view()),
     path("auth/login", v.LoginView.as_view()),
     path("auth/logout", v.LogoutView.as_view()),
+    path("auth/login/2fa", v.LoginTwoFactorView.as_view()),
+    path("auth/2fa/setup", v.TwoFactorSetupView.as_view()),
+    path("auth/2fa/enable", v.TwoFactorEnableView.as_view()),
+    path("auth/2fa/disable", v.TwoFactorDisableView.as_view()),
+    path("auth/2fa/recovery-codes", v.RecoveryCodesView.as_view()),
     # passwords
     path("auth/password/change", v.PasswordChangeView.as_view()),
     path("auth/password/reset", v.PasswordResetRequestView.as_view()),
@@ -20,4 +25,5 @@ urlpatterns = [
     path("invites/<int:pk>/revoke", v.InviteRevokeView.as_view()),
     path("users", v.UserListCreateView.as_view()),
     path("users/<int:pk>", v.UserDetailView.as_view()),
+    path("users/<int:pk>/reset-2fa", v.UserResetTwoFactorView.as_view()),
 ]

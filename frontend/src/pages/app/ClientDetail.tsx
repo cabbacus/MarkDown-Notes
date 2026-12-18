@@ -98,7 +98,7 @@ function NewProjectForm({ client, onDone }: { client: ClientT; onDone: () => voi
       </div>
       <label className="check">
         <input type="checkbox" checked={defaults} onChange={(e) => setDefaults(e.target.checked)} />
-        Add sections: Requirements, Design, Meeting notes
+        Start from the template: sections Requirements, Design, Meeting notes and a draft Requirements document
       </label>
       <div className="row">
         <button className="btn btn-primary" disabled={create.isPending}>{create.isPending ? 'Creating…' : 'Create project'}</button>

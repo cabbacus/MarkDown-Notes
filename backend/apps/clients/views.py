@@ -8,12 +8,42 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsAdminRole
 from apps.core.slugs import unique_slug
+from apps.documents.models import Document
 
 from . import access
 from . import serializers as s
 from .models import Client, ClientContact, Project, ProjectMember, Section
 
 DEFAULT_SECTIONS = ["Requirements", "Design", "Meeting notes"]
+
+STARTER_REQUIREMENTS = """# Requirements
+
+## Background
+Why this project exists and what problem it solves.
+
+## Goals
+- 
+- 
+
+## Out of scope
+- 
+
+## Users and roles
+| Role | What they need to do |
+|---|---|
+|  |  |
+
+## Features
+### 1. Feature name
+**What:** 
+
+**Acceptance criteria**
+- [ ] 
+- [ ] 
+
+## Open questions
+- 
+"""
 
 
 # ------------------------------------------------------------ lookups (404 when not visible)
@@ -162,6 +192,10 @@ class ProjectListView(APIView):
                     Section(project=project, name=name, slug=_section_name_slug(project, name), order=i)
                     for i, name in enumerate(DEFAULT_SECTIONS)
                 ])
+                # A starter draft in Requirements, so the first document isn't a blank page.
+                Document.objects.create(project=project, section=project.sections.get(name=DEFAULT_SECTIONS[0]),
+                                        owner=request.user, title="Requirements", slug="requirements",
+                                        draft_content=STARTER_REQUIREMENTS, draft_updated_by=request.user)
             access.clear_redirect(project.path)
         return Response(s.ProjectSerializer(project, context={"request": request}).data, status=status.HTTP_201_CREATED)
 

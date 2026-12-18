@@ -2,12 +2,14 @@ import { lazy, Suspense, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router'
 import { RedirectIfAuthed, RequireAdmin, RequireAuth } from './components/guards'
 import AppLayout from './layouts/AppLayout'
+import Account from './pages/app/Account'
 import ChangePassword from './pages/app/ChangePassword'
 import ClientDetail from './pages/app/ClientDetail'
 import Clients from './pages/app/Clients'
 import Dashboard from './pages/app/Dashboard'
 import Inbox from './pages/app/Inbox'
 import ProjectDetail from './pages/app/ProjectDetail'
+import Search from './pages/app/Search'
 import Team from './pages/app/Team'
 import AcceptInvite from './pages/auth/AcceptInvite'
 import ForgotPassword from './pages/auth/ForgotPassword'
@@ -39,7 +41,9 @@ export const router = createBrowserRouter([
     element: <RequireAuth><AppLayout /></RequireAuth>,
     children: [
       { index: true, element: <Dashboard /> },
+      { path: 'account', element: <Account /> },
       { path: 'account/password', element: <ChangePassword /> },
+      { path: 'search', element: <Search /> },
       { path: 'team', element: <RequireAdmin><Team /></RequireAdmin> },
       { path: 'clients', element: <Clients /> },
       { path: 'inbox', element: <Inbox /> },

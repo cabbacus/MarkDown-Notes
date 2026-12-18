@@ -131,7 +131,12 @@ EMAIL_HOST_USER=docs@mintbig.com
 EMAIL_HOST_PASSWORD=<mailbox password>
 CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name>
 CLOUDINARY_FOLDER=inkwell
+TIME_ZONE=Asia/Kolkata
+DAILY_SUMMARY_HOUR=8
 ```
+- `TIME_ZONE` + `DAILY_SUMMARY_HOUR`: when the daily client-note summary goes out (8:00 in that time zone),
+  for people who chose *Account → Client note emails → Daily summary*. The `run_jobs` cron below sends it;
+  no extra cron job is needed.
 - `CLOUDINARY_URL` is on the Cloudinary dashboard (*API Keys → API environment variable*). Without it, pasting
   images shows "Image uploads aren't set up yet". Locally, use `CLOUDINARY_FOLDER=inkwell-dev` so test uploads
   stay apart from production.
@@ -162,7 +167,7 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 ```
 After a few days of HTTPS working, add `SECURE_HSTS_SECONDS=31536000` to `.env` and redeploy.
 
-### 8. Background jobs (cron): sends invite and password emails that failed the first time
+### 8. Background jobs (cron): retries failed emails and sends the daily note summary
 *Cron Jobs → Add New Cron Job* → *Once Per Minute* (`* * * * *`):
 ```
 cd /home/ecomdev/inkwell && /home/ecomdev/virtualenv/inkwell/3.14/bin/python manage.py run_jobs >> /home/ecomdev/logs/inkwell-jobs.log 2>&1

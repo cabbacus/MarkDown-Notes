@@ -1,3 +1,4 @@
+import time
 from datetime import timedelta
 
 from django.conf import settings
@@ -21,6 +22,7 @@ from apps.core.tokens import hash_token, new_token
 from apps.jobs.registry import enqueue
 
 from . import serializers as s
+from . import totp
 from .models import Invite, User
 from .permissions import IsAdminRole
 
@@ -53,6 +55,13 @@ class MeView(APIView):
     def get(self, request):
         return me_response(request.user)
 
+    def patch(self, request):
+        """Your own name and note-email setting."""
+        data = s.MeSerializer(request.user, data=request.data, partial=True)
+        data.is_valid(raise_exception=True)
+        data.save()
+        return me_response(request.user)
+
 
 class LoginView(APIView):
     permission_classes = [AllowAny]
@@ -66,8 +75,135 @@ class LoginView(APIView):
                             password=data.validated_data["password"])
         if user is None:
             raise ValidationError({"detail": "Email or password is incorrect."})
+        if user.two_factor_enabled:
+            # Password is right; the session holds who is half signed in until the code arrives.
+            request.session[PENDING_KEY] = {"user": user.pk, "at": int(time.time()), "tries": 0}
+            return Response({"two_factor_required": True})
         login(request, user)
         return me_response(user)
+
+
+PENDING_KEY = "inkwell_2fa_pending"
+PENDING_SECONDS = 300
+PENDING_TRIES = 5
+WRONG_CODE = "That code didn't work. Check the time on your phone, or use a recovery code."
+
+
+def _check_second_factor(user, code: str) -> bool:
+    """A current authenticator code, or an unused recovery code (used up on success)."""
+    step = totp.verify(user.totp_secret, code, last_step=user.totp_last_step)
+    if step is not None:
+        user.totp_last_step = step
+        user.save(update_fields=["totp_last_step"])
+        return True
+    h = totp.hash_recovery(code)
+    if h in (user.recovery_codes or []):
+        user.recovery_codes = [x for x in user.recovery_codes if x != h]
+        user.save(update_fields=["recovery_codes"])
+        return True
+    return False
+
+
+def _restart_sign_in():
+    return Response({"detail": "Sign-in timed out. Enter your email and password again.", "restart": True},
+                    status=status.HTTP_400_BAD_REQUEST)
+
+
+class LoginTwoFactorView(APIView):
+    """Second step of sign-in for people with two-step sign-in on."""
+
+    permission_classes = [AllowAny]
+    throttle_scope = "login"
+
+    def post(self, request):
+        enforce_csrf(request)
+        data = s.TwoFactorCodeSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        pending = request.session.get(PENDING_KEY)
+        if not pending or time.time() - pending["at"] > PENDING_SECONDS or pending["tries"] >= PENDING_TRIES:
+            request.session.pop(PENDING_KEY, None)
+            return _restart_sign_in()
+        user = User.objects.filter(pk=pending["user"], is_active=True).first()
+        if user is None or not user.two_factor_enabled:
+            request.session.pop(PENDING_KEY, None)
+            return _restart_sign_in()
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=user.pk)
+            ok = _check_second_factor(user, data.validated_data["code"])
+        if not ok:
+            pending["tries"] += 1
+            request.session[PENDING_KEY] = pending
+            raise ValidationError({"code": [WRONG_CODE]})
+        request.session.pop(PENDING_KEY, None)
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        return me_response(user)
+
+
+# ---------------------------------------------------------------- two-step sign-in settings
+
+SETUP_KEY = "inkwell_2fa_setup"
+
+
+class TwoFactorSetupView(APIView):
+    """Start: a new secret kept in the session (not saved) + a QR code for the authenticator app."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if request.user.two_factor_enabled:
+            raise ValidationError({"detail": "Two-step sign-in is already on."})
+        secret = totp.new_secret()
+        request.session[SETUP_KEY] = secret
+        uri = totp.otpauth_uri(secret, request.user.email)
+        return Response({"secret": secret, "otpauth_uri": uri, "qr_image": totp.qr_image(uri)})
+
+
+class TwoFactorEnableView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        data = s.TwoFactorCodeSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        secret = request.session.get(SETUP_KEY)
+        if not secret:
+            raise ValidationError({"detail": "Start the setup again."})
+        step = totp.verify(secret, data.validated_data["code"])
+        if step is None:
+            raise ValidationError({"code": ["That code didn't match. Check the time on your phone and try again."]})
+        user = request.user
+        codes, hashes = totp.new_recovery_codes()
+        user.totp_secret, user.totp_last_step, user.recovery_codes = secret, step, hashes
+        user.totp_enabled_at = timezone.now()
+        user.save(update_fields=["totp_secret", "totp_last_step", "recovery_codes", "totp_enabled_at"])
+        request.session.pop(SETUP_KEY, None)
+        return Response({"recovery_codes": codes, "me": s.MeSerializer(user).data})
+
+
+class TwoFactorDisableView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        s.PasswordConfirmSerializer(data=request.data, context={"request": request}).is_valid(raise_exception=True)
+        user = request.user
+        user.clear_two_factor()
+        user.save(update_fields=["totp_secret", "totp_enabled_at", "totp_last_step", "recovery_codes"])
+        return me_response(user)
+
+
+class RecoveryCodesView(APIView):
+    """New recovery codes; the old ones stop working."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        s.PasswordConfirmSerializer(data=request.data, context={"request": request}).is_valid(raise_exception=True)
+        user = request.user
+        if not user.two_factor_enabled:
+            raise ValidationError({"detail": "Two-step sign-in is off."})
+        codes, hashes = totp.new_recovery_codes()
+        user.recovery_codes = hashes
+        user.save(update_fields=["recovery_codes"])
+        return Response({"recovery_codes": codes})
 
 
 class LogoutView(APIView):
@@ -263,3 +399,15 @@ class UserDetailView(APIView):
 
         data.save()
         return Response(data.data)
+
+
+class UserResetTwoFactorView(APIView):
+    """Admin: turn off someone's two-step sign-in (lost phone and recovery codes)."""
+
+    permission_classes = [IsAdminRole]
+
+    def post(self, request, pk):
+        user = get_object_or_404(User, pk=pk)
+        user.clear_two_factor()
+        user.save(update_fields=["totp_secret", "totp_enabled_at", "totp_last_step", "recovery_codes"])
+        return Response(s.UserSerializer(user).data)

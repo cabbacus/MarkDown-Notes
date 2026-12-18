@@ -48,6 +48,20 @@ class User(AbstractUser):
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.MEMBER)
     must_change_password = models.BooleanField(default=False)
 
+    class NoteEmails(models.TextChoices):
+        INSTANT = "instant", "Right away"
+        DAILY = "daily", "Daily summary"
+        OFF = "off", "Off"
+
+    # How this person hears about client notes on their projects.
+    note_emails = models.CharField(max_length=10, choices=NoteEmails.choices, default=NoteEmails.INSTANT)
+
+    # Two-step sign-in with an authenticator app (accounts/totp.py).
+    totp_secret = models.CharField(max_length=64, blank=True)
+    totp_enabled_at = models.DateTimeField(null=True, blank=True)
+    totp_last_step = models.BigIntegerField(null=True, blank=True)  # a code works only once
+    recovery_codes = models.JSONField(default=list, blank=True)  # sha256 of unused codes
+
     USERNAME_FIELD = "email"
     EMAIL_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -70,6 +84,16 @@ class User(AbstractUser):
 
     def get_short_name(self):
         return self.name.split(" ")[0] if self.name else self.email
+
+    @property
+    def two_factor_enabled(self) -> bool:
+        return bool(self.totp_enabled_at and self.totp_secret)
+
+    def clear_two_factor(self):
+        self.totp_secret = ""
+        self.totp_enabled_at = None
+        self.totp_last_step = None
+        self.recovery_codes = []
 
     @property
     def is_admin(self):

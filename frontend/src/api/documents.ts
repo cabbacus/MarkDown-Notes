@@ -194,3 +194,32 @@ export function uploadImage(client: string, project: string, file: File | Blob, 
   if (document) form.append('document', document)
   return api<UploadedImage>(`${projectPath(client, project)}/images`, { method: 'POST', body: form })
 }
+
+// ---------------------------------------------------------------- search
+
+export type SearchResult = {
+  title: string
+  slug: string
+  path: string
+  client: { name: string; slug: string }
+  project: { name: string; slug: string }
+  section: string | null
+  latest_version: string | null
+  in_draft: boolean // the words only appear in unpublished text
+  snippet: { before: string; match: string; after: string } | null
+}
+
+/** Search one project as the current reader (team or client), or every project (team) when client is empty. */
+export const useSearch = (query: string, client?: string, project?: string) =>
+  useQuery({
+    queryKey: ['search', client ?? '', project ?? '', query],
+    queryFn: () => {
+      const q = encodeURIComponent(query)
+      return api<{ results: SearchResult[] }>(
+        client && project ? `reader/${projectPath(client, project)}/search?q=${q}` : `search?q=${q}`,
+      )
+    },
+    enabled: query.trim().length >= 2,
+    staleTime: 30_000,
+    placeholderData: (prev) => prev,
+  })
