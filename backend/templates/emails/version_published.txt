@@ -1,0 +1,10 @@
+{% autoescape off %}{% if name %}Hi {{ name }},
+
+{% endif %}{{ document }} {{ version }} is now available in {{ project }} ({{ client }}).
+{% if change_note %}
+What changed:
+{{ change_note }}
+{% endif %}
+Read it (private link, please don't forward):
+{{ link }}
+{% endautoescape %}

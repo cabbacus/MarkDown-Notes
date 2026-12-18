@@ -121,7 +121,9 @@ function ThreadCard({ t, ctx, team, version, latest, focused, onQuoteClick }: {
   return (
     <div ref={ref} className={`thread status-${t.status} ${focused ? 'focused' : ''} ${t.unread ? 'unread' : ''}`} data-thread={t.id}>
       <div className="thread-head">
-        <span className={`badge status-badge ${t.status}`}>{STATUS[t.status]}{t.resolved_in && ` in ${t.resolved_in}`}</span>
+        <span className={`badge status-badge ${t.status}`} title={t.status === 'outdated' ? 'The quoted text changed in this version' : undefined}>
+          {STATUS[t.status]}{t.resolved_in && ` in ${t.resolved_in}`}{t.outdated_in && ` in ${t.outdated_in}`}
+        </span>
         {otherVersion && <span className="muted small">on {t.version}</span>}
         {t.unread && <span className="unread-dot" title="New" />}
         <span className="spacer" />

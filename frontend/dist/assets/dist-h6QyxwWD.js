@@ -1,1 +1,0 @@
-export{g as javascript}from"./DocumentEditor-CSUflSD5.js";

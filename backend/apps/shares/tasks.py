@@ -1,6 +1,7 @@
 import hashlib
 import secrets
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.utils import timezone
 
@@ -51,3 +52,24 @@ def send_code(payload):
         share.email, f"Your Inkwell code: {code}", "share_code",
         {"code": code, "minutes": CODE_MINUTES, "project": share.project.name, "client": share.project.client.name},
     )
+
+
+@job("shares.version_published")
+def version_published(payload):
+    from apps.documents.models import DocumentVersion
+
+    version = (DocumentVersion.objects.select_related("document__project__client", "published_by")
+               .filter(pk=payload["version_id"]).first())
+    if version is None or version.document.deleted_at:
+        return
+    doc = version.document
+    for share in ClientShare.objects.active().filter(pk__in=payload["share_ids"], project_id=doc.project_id):
+        if not share.allowed_documents().filter(pk=doc.pk).exists():
+            continue
+        link = f"{share.link}?{urlencode({'next': f'/{doc.path}'})}"
+        send_templated_email(
+            share.email, f"{doc.title} {version.label} is available", "version_published",
+            {"name": share.name, "document": doc.title, "version": version.label, "change_note": version.change_note,
+             "project": doc.project.name, "client": doc.project.client.name, "link": link,
+             "publisher": version.published_by.get_full_name() if version.published_by else ""},
+        )

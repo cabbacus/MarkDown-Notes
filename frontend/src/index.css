@@ -384,3 +384,10 @@ details summary { cursor: pointer; margin-top: 0.75rem; }
     background: var(--surface); box-shadow: -4px 0 16px #0002; padding: 1rem;
   }
 }
+
+/* ---- step 9: version cycle ---- */
+.compare { max-width: 60rem; }
+.compare .diff { font-size: 0.85rem; }
+.publish-notes { max-height: 16rem; overflow-y: auto; padding-left: 0.25rem; }
+.publish-notes .check { align-items: flex-start; font-size: 0.88rem; }
+.publish-notes .check input { margin-top: 0.25rem; }

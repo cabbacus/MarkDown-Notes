@@ -1,0 +1,1 @@
+export{g as javascript}from"./DocumentEditor-Bn-qnyy9.js";

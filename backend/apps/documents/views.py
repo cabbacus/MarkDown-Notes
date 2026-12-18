@@ -14,7 +14,10 @@ from rest_framework.views import APIView
 from apps.clients import access
 from apps.clients.models import Section
 from apps.clients.views import get_project, require_project_edit
+from apps.jobs.registry import enqueue
+from apps.notes.rematch import resolve_in
 from apps.notes.services import open_counts
+from apps.shares.models import clients_for
 from apps.shares.access import can_edit, reader_for
 
 from . import images
@@ -199,8 +202,29 @@ class PublishView(APIView):
         doc = get_document(project, doc_slug)
         data = s.PublishSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        version = services.publish(doc, request.user, **data.validated_data)
-        return Response(s.VersionListSerializer(version).data, status=status.HTTP_201_CREATED)
+        v = data.validated_data
+        with transaction.atomic():
+            version = services.publish(doc, request.user, bump=v["bump"], change_note=v["change_note"])
+            resolved = resolve_in(doc, version, v["resolve_note_ids"], request.user)
+            recipients = clients_for(doc) if v["notify_clients"] else []
+            if recipients:
+                enqueue("shares.version_published", {"version_id": version.pk, "share_ids": [x.pk for x in recipients]},
+                        run_now=True)
+        out = s.VersionListSerializer(version).data
+        moved, outdated = (set(version.rematch[k]) - set(resolved) for k in ("moved", "outdated"))
+        out["notes"] = {"moved": len(moved), "outdated": len(outdated), "resolved": len(resolved)}
+        out["notified"] = [x.email for x in recipients]
+        return Response(out, status=status.HTTP_201_CREATED)
+
+
+class PublishInfoView(APIView):
+    """What the publish dialog needs: who would be emailed."""
+
+    def get(self, request, client_slug, project_slug, doc_slug):
+        project = get_project(request, client_slug, project_slug)
+        require_project_edit(request, project)
+        doc = get_document(project, doc_slug)
+        return Response({"clients": [{"email": x.email, "name": x.name} for x in clients_for(doc)]})
 
 
 class VersionListView(APIView):

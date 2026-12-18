@@ -23,7 +23,7 @@ def is_mine(note: Note, reader: Reader) -> bool:
 def threads_for(reader: Reader, documents) -> list[Note]:
     replies = visible_replies(reader, Note.objects.select_related("version", "author_user", "author_share"))
     qs = (visible_threads(reader, Note.objects.filter(document__in=documents))
-          .select_related("version", "resolved_in", "document", "author_user", "author_share")
+          .select_related("version", "resolved_in", "outdated_in", "document", "author_user", "author_share")
           .prefetch_related(Prefetch("replies", queryset=replies)))
     return list(qs)
 
@@ -66,6 +66,7 @@ def thread_out(t: Note, reader: Reader, can_moderate: bool, read_at=None) -> dic
                    "suffix": t.anchor_suffix} if t.anchor_quote else None,
         "status": t.status,
         "resolved_in": t.resolved_in.label if t.resolved_in else None,
+        "outdated_in": t.outdated_in.label if t.outdated_in else None,
         "status_changed_at": t.status_changed_at,
         "last_activity_at": t.last_activity_at,
         "replies": replies,

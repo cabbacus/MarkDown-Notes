@@ -64,6 +64,9 @@ def publish(document: Document, user, bump: str = "minor", change_note: str = ""
     doc.status = Document.Status.PUBLISHED
     doc.draft_restored_from = None
     doc.save(update_fields=["latest_version", "status", "draft_restored_from"])
+    from apps.notes.rematch import rematch_notes  # notes depend on documents, not the other way round
+
+    version.rematch = rematch_notes(doc, version)
     return version
 
 

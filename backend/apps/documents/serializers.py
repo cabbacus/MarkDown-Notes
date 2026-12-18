@@ -110,3 +110,6 @@ class DocumentWriteSerializer(serializers.Serializer):
 class PublishSerializer(serializers.Serializer):
     bump = serializers.ChoiceField(choices=["minor", "major"], default="minor")
     change_note = serializers.CharField(required=False, allow_blank=True, max_length=2000, default="")
+    resolve_note_ids = serializers.ListField(child=serializers.IntegerField(), required=False, default=list,
+                                             max_length=500)
+    notify_clients = serializers.BooleanField(required=False, default=False)

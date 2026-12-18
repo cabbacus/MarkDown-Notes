@@ -12,6 +12,7 @@ urlpatterns = [
     path(f"{P}/images", views.ImageUploadView.as_view()),
     path(D, views.DocumentDetailView.as_view()),
     path(f"{D}/publish", views.PublishView.as_view()),
+    path(f"{D}/publish-info", views.PublishInfoView.as_view()),
     path(f"{D}/versions", views.VersionListView.as_view()),
     path(f"{D}/versions/<str:label>", views.VersionDetailView.as_view()),
     path(f"{D}/versions/<str:label>/restore", views.RestoreView.as_view()),

@@ -140,13 +140,14 @@ class NoteDetailView(ReaderNotesView):
         if "status" in v:
             note.status = v["status"]
             note.resolved_in = None
+            note.outdated_in = None
             if v["status"] == Note.Status.RESOLVED:
                 label = v.get("resolved_in")
                 parsed = parse_version(label) if label else None
                 note.resolved_in = (doc.versions.filter(major=parsed[0], minor=parsed[1]).first()
                                     if parsed else doc.latest_version)
             note.status_changed_by, note.status_changed_at = reader.user, timezone.now()
-            fields += ["status", "resolved_in", "status_changed_by", "status_changed_at"]
+            fields += ["status", "resolved_in", "outdated_in", "status_changed_by", "status_changed_at"]
         if "visibility" in v:
             # Replies keep their own visibility: team-only replies stay team-only.
             note.visibility = v["visibility"]

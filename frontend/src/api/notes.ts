@@ -24,6 +24,7 @@ export type Thread = NoteMessage & {
   anchor: Anchor | null
   status: NoteStatus
   resolved_in: string | null
+  outdated_in: string | null
   status_changed_at: string | null
   last_activity_at: string
   replies: NoteMessage[]

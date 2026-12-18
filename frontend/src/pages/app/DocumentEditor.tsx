@@ -14,9 +14,10 @@ import {
   uploadImage,
   useDocument,
   useDocumentMutations,
+  usePublishInfo,
   useVersions,
   type DocDetail,
-  type Version,
+  type PublishResult,
 } from '../../api/documents'
 import ConfirmButton from '../../components/ConfirmButton'
 import Diff from '../../components/Diff'
@@ -24,6 +25,7 @@ import { ImageSlotContext } from '../../components/imageSlots'
 import { Alert } from '../../components/form'
 import Markdown from '../../components/Markdown'
 import NotesPanel from '../../components/NotesPanel'
+import { useNotes } from '../../api/notes'
 import SlugField from '../../components/SlugField'
 import { pasteExtension } from '../../lib/editorPaste'
 import NotFound from '../NotFound'
@@ -50,19 +52,26 @@ function PublishPanel({ client, project, meta, beforePublish, onDone, onClose }:
   project: string
   meta: DocDetail
   beforePublish: () => Promise<boolean>
-  onDone: (v: Version) => void
+  onDone: (v: PublishResult) => void
   onClose: () => void
 }) {
   const m = useDocumentMutations(client, project, meta.slug)
+  const { data: info } = usePublishInfo(client, project, meta.slug)
+  const { data: threads = [] } = useNotes(client, project, meta.slug)
+  const open = threads.filter((t) => t.status === 'open' && !t.deleted)
   const [bump, setBump] = useState<'minor' | 'major'>('minor')
   const [note, setNote] = useState('')
+  const [resolve, setResolve] = useState<number[]>([])
+  const [notify, setNotify] = useState(false)
   const [error, setError] = useState<string>()
+  const next = nextLabel(meta.latest_version, bump)
+  const clients = info?.clients ?? []
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(undefined)
     if (!(await beforePublish())) return setError('Save failed. Fix that first, then publish.')
-    m.publish.mutate({ bump, change_note: note }, {
+    m.publish.mutate({ bump, change_note: note, resolve_note_ids: resolve, notify_clients: notify && clients.length > 0 }, {
       onSuccess: onDone,
       onError: (err) => setError(formErrors(err).general ?? 'Publishing failed.'),
     })
@@ -86,19 +95,61 @@ function PublishPanel({ client, project, meta, beforePublish, onDone, onClose }:
         <p>This will be <strong>v1.0</strong>, the first published version.</p>
       )}
       <div className="field">
-        <label htmlFor="note">What changed? <span className="muted">(optional)</span></label>
+        <label htmlFor="note">What changed? <span className="muted">(optional, shown to readers{notify ? ' and in the email' : ''})</span></label>
         <textarea id="note" rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)}
           placeholder="e.g. Added OTP login after client feedback" />
       </div>
+
+      {open.length > 0 && (
+        <div className="field">
+          <span className="label">Open notes ({open.length})</span>
+          <span className="muted small">Tick the ones this version deals with: they become "Resolved in {next}".
+            Inline notes whose text is gone become "Outdated"; the rest move to {next}.</span>
+          <div className="check-list publish-notes">
+            {open.map((t) => (
+              <label key={t.id} className="check">
+                <input type="checkbox" checked={resolve.includes(t.id)}
+                  onChange={(e) => setResolve(e.target.checked ? [...resolve, t.id] : resolve.filter((x) => x !== t.id))} />
+                <span>
+                  <strong>{t.author.name}</strong>{t.author.kind === 'client' && <span className="badge">client</span>}{' '}
+                  {t.anchor && <em className="muted">“{t.anchor.quote.slice(0, 60)}{t.anchor.quote.length > 60 ? '…' : ''}” </em>}
+                  {t.body.slice(0, 120)}{t.body.length > 120 ? '…' : ''}
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {clients.length > 0 ? (
+        <label className="check">
+          <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
+          <span>Email the {clients.length === 1 ? 'client' : `${clients.length} clients`} who can read this
+            <span className="muted small"> ({clients.map((c) => c.name || c.email).join(', ')})</span></span>
+        </label>
+      ) : meta.latest_version ? (
+        <p className="muted small">No client has access to this document yet.</p>
+      ) : null}
+
       <Alert>{error}</Alert>
       <div className="row">
         <button className="btn btn-primary" disabled={m.publish.isPending}>
-          {m.publish.isPending ? 'Publishing…' : `Publish ${nextLabel(meta.latest_version, bump)}`}
+          {m.publish.isPending ? 'Publishing…' : `Publish ${next}`}
         </button>
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
       </div>
     </form>
   )
+}
+
+function publishSummary(v: PublishResult) {
+  const parts = [`Published ${v.label}.`]
+  const n = v.notes
+  if (n.resolved) parts.push(`${n.resolved} note${n.resolved === 1 ? '' : 's'} resolved.`)
+  if (n.moved) parts.push(`${n.moved} note${n.moved === 1 ? '' : 's'} moved to ${v.label}.`)
+  if (n.outdated) parts.push(`${n.outdated} note${n.outdated === 1 ? ' is' : 's are'} outdated (quoted text changed).`)
+  if (v.notified.length) parts.push(`Emailed ${v.notified.join(', ')}.`)
+  return parts.join(' ')
 }
 
 function HistoryPanel({ client, project, meta, draft, onRestore }: {
@@ -446,7 +497,7 @@ function Editor({ client, project, initial }: { client: string; project: string;
               <PublishPanel client={client} project={project} meta={meta} beforePublish={save} onClose={() => setSide(null)} onDone={(v) => {
                 setMeta((m) => ({ ...m, latest_version: v.label, status: 'published', has_unpublished_changes: false }))
                 setSide(null)
-                setNotice(`Published ${v.label}.`)
+                setNotice(publishSummary(v))
               }} />
             )}
             {side === 'notes' && (

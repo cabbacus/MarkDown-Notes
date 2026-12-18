@@ -50,6 +50,7 @@ export const router = createBrowserRouter([
   // Full-screen editor, outside the app layout.
   { path: '/app/:clientSlug/:projectSlug/:docSlug/edit', element: <RequireAuth><Loading><DocumentEditor /></Loading></RequireAuth> },
   // Reader: /:client/:project/:doc[/v1.1]. Team login or a client share link (checked by the API).
+  { path: '/:clientSlug/:projectSlug/:docSlug/diff/:range', element: <Loading><Reader /></Loading> },
   { path: '/:clientSlug/:projectSlug?/:docSlug?/:version?', element: <Loading><Reader /></Loading> },
   { path: '*', element: <NotFound /> },
 ])

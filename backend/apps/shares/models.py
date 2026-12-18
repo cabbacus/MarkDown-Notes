@@ -108,3 +108,15 @@ class ClientShare(models.Model):
     @staticmethod
     def default_expiry(days: int = 30):
         return timezone.now() + timedelta(days=days)
+
+
+def clients_for(document) -> list[ClientShare]:
+    """Active shares that can read this (published) document, one per email."""
+    out, seen = [], set()
+    for share in (ClientShare.objects.active().filter(project_id=document.project_id)
+                  .prefetch_related("documents").order_by("-created_at")):
+        docs = list(share.documents.all())
+        if (not docs or any(d.pk == document.pk for d in docs)) and share.email not in seen:
+            seen.add(share.email)
+            out.append(share)
+    return out

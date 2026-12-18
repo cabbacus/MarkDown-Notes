@@ -9,6 +9,7 @@ import NotesPanel from '../../components/NotesPanel'
 import { anchorFromSelection, paintHighlights, rangeForAnchor } from '../../lib/anchors'
 import AuthCard from '../../layouts/AuthCard'
 import { resolvePath, useReaderDoc, useReaderTree, type ReaderTree, type TreeDoc } from '../../api/documents'
+import Diff from '../../components/Diff'
 import Markdown from '../../components/Markdown'
 import { headingsOf } from '../../lib/headings'
 import NotFound from '../NotFound'
@@ -134,7 +135,13 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   )
 }
 
-function DocumentView({ client, project, docSlug, version }: { client: string; project: string; docSlug: string; version?: string }) {
+function DocumentView({ client, project, docSlug, version, versions }: {
+  client: string
+  project: string
+  docSlug: string
+  version?: string
+  versions: string[] // newest first, only those this reader may see
+}) {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { data, isLoading, error } = useReaderDoc(client, project, docSlug, version)
@@ -237,6 +244,7 @@ function DocumentView({ client, project, docSlug, version }: { client: string; p
           <div className="alert alert-info">
             You're reading an older version ({data.label}).{' '}
             <Link to={base}>Read the latest, {data.document.latest_version}</Link>
+            {' · '}<Link to={`${base}/diff/${data.label}...${data.document.latest_version}`}>Compare with it</Link>
           </div>
         )}
         <div className="doc-meta">
@@ -252,6 +260,11 @@ function DocumentView({ client, project, docSlug, version }: { client: string; p
             <button className={`btn btn-small ${notesOpen ? 'active' : ''}`} onClick={() => (notesOpen ? closeNotes() : setNotesOpen(true))}>
               Notes{openHere > 0 && <span className="count">{openHere}</span>}
             </button>
+            {versions.length > 1 && (
+              <Link className="btn btn-small" to={`${base}/diff/${versions[Math.min(versions.indexOf(data.label) + 1, versions.length - 1)]}...${data.label}`}>
+                Compare
+              </Link>
+            )}
             <CopyButton text={window.location.origin + window.location.pathname} label="Copy link" />
             <CopyButton text={data.content} label="Copy Markdown" />
             {data.can_edit && <button className="btn btn-small" onClick={() => navigate(`/app${base}/edit`)}>Edit</button>}
@@ -286,6 +299,52 @@ function DocumentView({ client, project, docSlug, version }: { client: string; p
           <Toc content={data.content} />
           <NotesLoader client={client} project={project} doc={docSlug} onThreads={onThreads} />
         </>
+      )}
+    </div>
+  )
+}
+
+function docVersions(tree: ReaderTree, slug: string): string[] {
+  const d = [...tree.sections.flatMap((s) => s.documents), ...tree.documents].find((x) => x.slug === slug)
+  return d?.versions.map((v) => v.label) ?? []
+}
+
+/** /:client/:project/:doc/diff/v1.0...v1.2 — line diff between two versions. */
+function CompareView({ tree, docSlug, range }: { tree: ReaderTree; docSlug: string; range: string }) {
+  const navigate = useNavigate()
+  const versions = docVersions(tree, docSlug)
+  const [from = '', to = ''] = range.split('...')
+  const client = tree.client.slug
+  const project = tree.project.slug
+  const a = useReaderDoc(client, project, docSlug, from)
+  const b = useReaderDoc(client, project, docSlug, to)
+  const base = `/${client}/${project}/${docSlug}`
+  const go = (f: string, t: string) => navigate(`${base}/diff/${f}...${t}`, { replace: true })
+
+  if (versions.length < 2) return (
+    <div className="reader-empty"><h1>Nothing to compare</h1><p className="muted">Only one version is available.</p></div>
+  )
+  return (
+    <div className="compare">
+      <div className="doc-meta">
+        <span className="muted small"><Link to={base}>← Back to the document</Link></span>
+        <h1>{a.data?.title ?? b.data?.title ?? 'Compare versions'}</h1>
+        <div className="row">
+          <select aria-label="Older version" value={from} onChange={(e) => go(e.target.value, to)}>
+            {versions.map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+          <span className="muted">→</span>
+          <select aria-label="Newer version" value={to} onChange={(e) => go(from, e.target.value)}>
+            {versions.map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+          <button className="btn btn-small" onClick={() => go(to, from)}>Swap</button>
+        </div>
+        {b.data?.change_note && <p className="change-note">{to}: {b.data.change_note}</p>}
+      </div>
+      {a.isLoading || b.isLoading ? <p className="muted">Loading…</p> : a.data && b.data ? (
+        <Diff before={a.data.content} after={b.data.content} />
+      ) : (
+        <p className="muted">One of these versions isn't available.</p>
       )}
     </div>
   )
@@ -363,7 +422,7 @@ function LeftPage() {
 }
 
 export default function Reader() {
-  const { clientSlug = '', projectSlug, docSlug, version } = useParams()
+  const { clientSlug = '', projectSlug, docSlug, version, range } = useParams()
   const qc = useQueryClient()
   const { data: me } = useMe()
   const [sideOpen, setSideOpen] = useState(false)
@@ -404,7 +463,10 @@ export default function Reader() {
         <Sidebar tree={tree} docSlug={docSlug} version={version} open={sideOpen} onNavigate={() => setSideOpen(false)} />
         <main className="reader-main">
           {docSlug
-            ? <DocumentView key={`${docSlug}/${version}`} client={tree.client.slug} project={tree.project.slug} docSlug={docSlug} version={version} />
+            ? range
+              ? <CompareView key={range} tree={tree} docSlug={docSlug} range={range} />
+              : <DocumentView key={`${docSlug}/${version}`} client={tree.client.slug} project={tree.project.slug} docSlug={docSlug}
+                  version={version} versions={docVersions(tree, docSlug)} />
             : <ProjectHome tree={tree} />}
         </main>
       </div>

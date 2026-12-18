@@ -42,6 +42,17 @@ export type Version = {
 
 export type VersionDetail = Version & { content: string }
 
+export type PublishResult = Version & {
+  notes: { moved: number; outdated: number; resolved: number }
+  notified: string[]
+}
+
+export const usePublishInfo = (client: string, project: string, slug: string) =>
+  useQuery({
+    queryKey: ['publish-info', client, project, slug],
+    queryFn: () => api<{ clients: { email: string; name: string }[] }>(`${doc(client, project, slug)}/publish-info`),
+  })
+
 export type DocWrite = {
   title?: string
   slug?: string
@@ -104,8 +115,13 @@ export function useDocumentMutations(client: string, project: string, slug: stri
   const base = doc(client, project, slug)
   return {
     publish: useMutation({
-      mutationFn: (body: { bump: 'minor' | 'major'; change_note: string }) => post<Version>(`${base}/publish`, body),
-      onSuccess: refresh,
+      mutationFn: (body: { bump: 'minor' | 'major'; change_note: string; resolve_note_ids?: number[]; notify_clients?: boolean }) =>
+        post<PublishResult>(`${base}/publish`, body),
+      onSuccess: () => {
+        refresh()
+        qc.invalidateQueries({ queryKey: ['notes'] })
+        qc.invalidateQueries({ queryKey: ['inbox'] })
+      },
     }),
     restore: useMutation({
       mutationFn: (label: string) => post<DocDetail>(`${base}/versions/${enc(label)}/restore`),
