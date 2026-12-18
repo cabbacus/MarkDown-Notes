@@ -7,4 +7,5 @@ urlpatterns = [
     path("", include("apps.accounts.urls")),
     path("", include("apps.clients.urls")),
     path("", include("apps.documents.urls")),
+    path("", include("apps.shares.urls")),
 ]

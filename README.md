@@ -138,6 +138,7 @@ CLOUDINARY_FOLDER=inkwell
 - Create the mailbox `docs@mintbig.com` in *Email Accounts* first (or use another one you have).
 - URL-encode special characters (`@ : / # ?`) in the DB password inside `DATABASE_URL`.
 - Then: `chmod 600 ~/inkwell/.env`
+- Keep `SECRET_KEY` the same once set: client share links are derived from it, so changing it turns off every link already sent (clients then need a new one).
 
 ### 6. Install, migrate, create your admin
 In *Terminal*:

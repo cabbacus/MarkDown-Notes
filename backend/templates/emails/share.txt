@@ -1,0 +1,12 @@
+{% autoescape off %}{% if name %}Hi {{ name }},
+
+{% endif %}{{ sender }} shared {{ project }} ({{ client }}) with you.
+{% if documents %}Documents: {{ documents|join:", " }}
+{% endif %}{% if message %}
+"{{ message }}"
+{% endif %}
+Open the documents (no account needed):
+{{ link }}
+
+This link is private to you and works until {{ expires_at|date:"j M Y" }}. Please don't forward it.
+{% endautoescape %}

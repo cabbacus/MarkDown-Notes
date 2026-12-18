@@ -134,10 +134,15 @@ export type TreeDoc = {
   versions: { label: string; created_at: string }[]
 }
 
+export type Viewer =
+  | { kind: 'team' }
+  | { kind: 'client'; email: string; share_id: number; expires_at: string; can_view_history: boolean }
+
 export type ReaderTree = {
   client: { name: string; slug: string }
   project: { name: string; slug: string; description: string }
   can_edit: boolean
+  viewer: Viewer
   sections: { id: number; name: string; slug: string; documents: TreeDoc[] }[]
   documents: TreeDoc[]
 }

@@ -1,0 +1,6 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<p style="margin:0 0 12px">Your code to open <strong>{{ project }}</strong> ({{ client }}):</p>
+<p style="margin:20px 0;font-size:30px;letter-spacing:6px;font-weight:700;font-family:monospace">{{ code }}</p>
+<p style="margin:0;font-size:13px;color:#5f6b78">It works for {{ minutes }} minutes. If you didn't try to open this link, you can ignore this email.</p>
+{% endblock %}

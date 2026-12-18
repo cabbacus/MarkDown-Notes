@@ -4,8 +4,9 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotAuthenticated, NotFound, ValidationError
 from rest_framework.parsers import MultiPartParser
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -13,6 +14,7 @@ from rest_framework.views import APIView
 from apps.clients import access
 from apps.clients.models import Section
 from apps.clients.views import get_project, require_project_edit
+from apps.shares.access import can_edit, reader_for
 
 from . import images
 from . import serializers as s
@@ -229,15 +231,32 @@ class RestoreView(APIView):
         return Response(out)
 
 
-# ------------------------------------------------------------ reader (team session; client links in step 7)
+# ------------------------------------------------------------ reader (team session or client share link)
 
-class ReaderTreeView(APIView):
-    """Sidebar: sections → documents → versions. Team sees drafts too (flagged)."""
+class ReaderView(APIView):
+    permission_classes = [AllowAny]  # access is decided by shares.access.reader_for
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+def _viewer(reader):
+    if reader.is_team:
+        return {"kind": "team"}
+    return {"kind": "client", "email": reader.share.email, "share_id": reader.share.pk,
+            "expires_at": reader.share.expires_at, "can_view_history": reader.share.can_view_history}
+
+
+class ReaderTreeView(ReaderView):
+    """Sidebar: sections → documents → versions. Team sees drafts (flagged); clients only what's shared."""
 
     def get(self, request, client_slug, project_slug):
-        project = get_project(request, client_slug, project_slug)
-        can_edit = access.can_edit_project(request.user, project)
-        docs = list(_docs(project).exclude(status=Document.Status.ARCHIVED))
+        reader = reader_for(request, client_slug, project_slug)
+        project = reader.project
+        docs = list(reader.documents().exclude(status=Document.Status.ARCHIVED)
+                    .select_related("latest_version", "section"))
         versions: dict[int, list] = {}
         for v in (DocumentVersion.objects.filter(document__in=docs)
                   .values("document_id", "major", "minor", "created_at").order_by("-seq")):
@@ -245,52 +264,67 @@ class ReaderTreeView(APIView):
                 {"label": f"v{v['major']}.{v['minor']}", "created_at": v["created_at"]})
 
         def doc_node(d):
+            vs = versions.get(d.id, [])
             return {"title": d.title, "slug": d.slug, "status": d.status,
                     "latest_version": d.latest_version.label if d.latest_version else None,
-                    "has_unpublished_changes": d.has_unpublished_changes,
-                    "versions": versions.get(d.id, [])}
+                    "has_unpublished_changes": d.has_unpublished_changes if reader.is_team else False,
+                    "versions": vs if reader.can_view_history else vs[:1]}
 
         sections = [{"id": sec.id, "name": sec.name, "slug": sec.slug,
                      "documents": [doc_node(d) for d in docs if d.section_id == sec.id]}
                     for sec in project.sections.all()]
+        if not reader.is_team:
+            sections = [x for x in sections if x["documents"]]
         return Response({
             "client": {"name": project.client.name, "slug": project.client.slug},
             "project": {"name": project.name, "slug": project.slug, "description": project.description},
-            "can_edit": can_edit,
+            "can_edit": can_edit(request, reader),
+            "viewer": _viewer(reader),
             "sections": sections,
             "documents": [doc_node(d) for d in docs if d.section_id is None],
         })
 
 
-class ReaderDocumentView(APIView):
+class ReaderDocumentView(ReaderView):
     def get(self, request, client_slug, project_slug, doc_slug):
-        project = get_project(request, client_slug, project_slug)
-        doc = get_document(project, doc_slug)
+        reader = reader_for(request, client_slug, project_slug)
+        doc = reader.documents().select_related("latest_version", "section").filter(slug=doc_slug).first()
+        if doc is None:
+            raise NotFound("Document not found.")
         label = request.query_params.get("v")
         version = get_version(doc, label) if label else doc.latest_version
         if version is None:
             raise NotFound("This document hasn't been published yet.")
+        if version.id != doc.latest_version_id and not reader.can_view_history:
+            raise NotFound("Version not found.")
         data = s.VersionDetailSerializer(version).data
         data.update({
             "document": {"title": doc.title, "slug": doc.slug, "path": doc.path,
                          "latest_version": doc.latest_version.label if doc.latest_version else None,
                          "section": doc.section.name if doc.section else None},
             "is_latest": doc.latest_version_id == version.id,
-            "can_edit": access.can_edit_project(request.user, project),
+            "can_edit": can_edit(request, reader),
+            "viewer": _viewer(reader),
         })
         return Response(data)
 
 
-class ResolvePathView(APIView):
-    """Old (renamed) path → current path, so the reader can redirect shared links."""
+class ResolvePathView(ReaderView):
+    """Old (renamed) path → current path, so shared and bookmarked links keep working."""
 
     def get(self, request):
         path = (request.query_params.get("path") or "").strip("/")
         target = services.resolve_old_path(path) if path else None
         if target is None:
             raise NotFound("No redirect for this path.")
+        parts = target.split("/")
+        if len(parts) < 2:
+            raise NotFound("No redirect for this path.")
+        try:
+            reader_for(request, parts[0], parts[1])  # only reveal paths the reader can open
+        except (NotFound, NotAuthenticated):
+            raise NotFound("No redirect for this path.")
         return Response({"path": target})
-
 
 
 class ImageUploadView(APIView):

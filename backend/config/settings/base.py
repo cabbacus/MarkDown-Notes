@@ -19,6 +19,7 @@ INSTALLED_APPS = [
     "apps.clients",
     "apps.jobs",
     "apps.documents",
+    "apps.shares",
 ]
 
 MIDDLEWARE = [
@@ -30,6 +31,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "apps.core.middleware.PrivateSiteHeadersMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"

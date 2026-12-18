@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { useMe } from '../../api/auth'
 import { ApiError } from '../../api/client'
+import { leaveShares, useMyShares } from '../../api/shares'
+import AuthCard from '../../layouts/AuthCard'
 import { resolvePath, useReaderDoc, useReaderTree, type ReaderTree, type TreeDoc } from '../../api/documents'
 import Markdown from '../../components/Markdown'
 import { headingsOf } from '../../lib/headings'
@@ -190,27 +194,83 @@ function ProjectHome({ tree }: { tree: ReaderTree }) {
   )
 }
 
+function ClientHome({ clientSlug }: { clientSlug: string }) {
+  const { data: me, isLoading: meLoading } = useMe()
+  const { data: shares, isLoading } = useMyShares()
+  if (meLoading || isLoading) return <div className="center-page muted">Loading…</div>
+  if (me) return <Navigate to={`/app/clients/${clientSlug}`} replace />
+  const mine = (shares ?? []).filter((s) => s.client.slug === clientSlug)
+  if (mine.length === 1) return <Navigate to={mine[0].path} replace />
+  if (mine.length === 0) return <NeedAccess />
+  return (
+    <AuthCard title={mine[0].client.name} subtitle="Projects shared with you">
+      <ul className="list">
+        {mine.map((s) => <li key={s.share_id}><Link to={s.path}><strong>{s.project.name}</strong></Link></li>)}
+      </ul>
+    </AuthCard>
+  )
+}
+
+/** No team login and no share for this project. */
+function NeedAccess() {
+  const location = useLocation()
+  const { data: me } = useMe()
+  if (!me) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />
+  return <NotFound />
+}
+
+function NoLongerShared() {
+  return (
+    <AuthCard title="Not available">
+      <p className="muted">This page isn't shared with you, or the link has expired or been turned off. Ask the person who sent it for a new link.</p>
+    </AuthCard>
+  )
+}
+
+function LeftPage() {
+  return (
+    <AuthCard title="Closed in this browser">
+      <p className="muted">You can open the documents again with the link in your email.</p>
+    </AuthCard>
+  )
+}
+
 export default function Reader() {
   const { clientSlug = '', projectSlug, docSlug, version } = useParams()
+  const qc = useQueryClient()
+  const { data: me } = useMe()
   const [sideOpen, setSideOpen] = useState(false)
+  const [left, setLeft] = useState(false)
   const { data: tree, error, isLoading } = useReaderTree(clientSlug, projectSlug ?? '')
-  const is404 = (error instanceof ApiError && error.status === 404) || !projectSlug
-  const redirect = useRedirectOn404(is404 && !!projectSlug)
+  const status = error instanceof ApiError ? error.status : 0
+  const redirect = useRedirectOn404(status === 404 && !!projectSlug)
 
-  if (!projectSlug) return <Navigate to={`/app/clients/${clientSlug}`} replace />
+  if (left) return <LeftPage />
+  if (!projectSlug) return <ClientHome clientSlug={clientSlug} />
   if (isLoading || redirect === 'checking') return <div className="center-page muted">Loading…</div>
   if (redirect.startsWith('/')) return <Navigate to={redirect} replace />
-  if (!tree) return <NotFound />
+  if (status === 401 || status === 403) return <NeedAccess />
+  if (!tree) return me ? <NotFound /> : <NoLongerShared />
+  const client = tree.viewer.kind === 'client' ? tree.viewer : null
 
   return (
     <div className="reader">
       <header className="reader-bar">
         <button className="btn btn-small side-toggle" aria-expanded={sideOpen} onClick={() => setSideOpen(!sideOpen)}>☰ Menu</button>
-        <Link to="/app" className="brand">Inkwell</Link>
+        <Link to={client ? `/${tree.client.slug}/${tree.project.slug}` : '/app'} className="brand">Inkwell</Link>
         <span className="crumbs">
           <span>{tree.client.name}</span><span className="sep">/</span><span>{tree.project.name}</span>
         </span>
         <span className="spacer" />
+        {client && (
+          <>
+            <span className="viewer-note" title={`Shared with ${client.email}`}>Shared with {client.email}</span>
+            <button className="btn btn-small" onClick={() => leaveShares(client.share_id).then(() => {
+              qc.removeQueries({ queryKey: ['reader'] })
+              setLeft(true)
+            })}>Leave</button>
+          </>
+        )}
         {tree.can_edit && <Link className="btn btn-small" to={`/app/${tree.client.slug}/${tree.project.slug}`}>Project</Link>}
       </header>
       <div className="reader-body">

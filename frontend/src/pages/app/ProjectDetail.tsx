@@ -20,6 +20,7 @@ import PageHeader from '../../components/PageHeader'
 import SlugField from '../../components/SlugField'
 import NotFound from '../NotFound'
 import ProjectDocuments from './ProjectDocuments'
+import ProjectShares from './ProjectShares'
 
 // ------------------------------------------------------------ settings (admin)
 
@@ -276,6 +277,7 @@ export default function ProjectDetail() {
       {editing && <ProjectSettings project={project} onClose={() => setEditing(false)} />}
 
       <ProjectDocuments project={project} canEdit={canEdit} />
+      {canEdit && <ProjectShares project={project} />}
 
       <div className="grid-2 top">
         <Sections project={project} canEdit={canEdit} />

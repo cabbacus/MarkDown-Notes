@@ -17,6 +17,7 @@ import NotFound from './pages/NotFound'
 // Heavy pages (CodeMirror, Markdown renderer) load on demand.
 const DocumentEditor = lazy(() => import('./pages/app/DocumentEditor'))
 const Reader = lazy(() => import('./pages/reader/Reader'))
+const ShareOpen = lazy(() => import('./pages/ShareOpen'))
 const Loading = ({ children }: { children: ReactNode }) => (
   <Suspense fallback={<div className="center-page muted">Loading…</div>}>{children}</Suspense>
 )
@@ -31,6 +32,7 @@ export const router = createBrowserRouter([
   { path: '/forgot-password', element: <ForgotPassword /> },
   { path: '/reset/:uid/:token', element: <ResetPassword /> },
   { path: '/invite/:token', element: <AcceptInvite /> },
+  { path: '/s/:token', element: <Loading><ShareOpen /></Loading> },
   {
     path: '/app',
     element: <RequireAuth><AppLayout /></RequireAuth>,
@@ -45,7 +47,7 @@ export const router = createBrowserRouter([
   },
   // Full-screen editor, outside the app layout.
   { path: '/app/:clientSlug/:projectSlug/:docSlug/edit', element: <RequireAuth><Loading><DocumentEditor /></Loading></RequireAuth> },
-  // Reader: /:client/:project/:doc[/v1.1]. Team login for now; client token links come in step 7.
-  { path: '/:clientSlug/:projectSlug?/:docSlug?/:version?', element: <RequireAuth><Loading><Reader /></Loading></RequireAuth> },
+  // Reader: /:client/:project/:doc[/v1.1]. Team login or a client share link (checked by the API).
+  { path: '/:clientSlug/:projectSlug?/:docSlug?/:version?', element: <Loading><Reader /></Loading> },
   { path: '*', element: <NotFound /> },
 ])
