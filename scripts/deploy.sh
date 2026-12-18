@@ -32,7 +32,9 @@ if [[ ! -f frontend/dist/index.html ]]; then
   exit 1
 fi
 
-if [[ -d .git ]]; then
+if [[ "${SKIP_GIT_PULL:-}" == "1" ]]; then
+  echo "==> Code uploaded by the GitHub pipeline (SFTP): not pulling"
+elif [[ -d .git ]]; then
   echo "==> Pulling latest code"
   git pull --ff-only
 else

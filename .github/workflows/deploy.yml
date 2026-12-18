@@ -1,0 +1,170 @@
+# Test every push and pull request; deploy main to cPanel when the tests pass.
+#
+# Repository → Settings → Secrets and variables → Actions
+#   Secrets:   SFTP_HOST, SFTP_PORT, SFTP_USERNAME, SFTP_PASSWORD
+#              SFTP_KNOWN_HOSTS (recommended: the server's host key line, see README → Automatic deploys)
+#   Variables: DEPLOY_PATH  e.g. /home/ecomdev/inkwell   (the app root on the server)
+#              SITE_URL     e.g. https://docs.mintbig.com
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Backend tests (MariaDB)
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: inkwell
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DJANGO_ENV: dev
+      SECRET_KEY: ci-only-not-secret
+      DATABASE_URL: mysql://root:root@127.0.0.1:3306/inkwell
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r backend/requirements-dev.txt
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python -m pytest
+
+  frontend:
+    name: Frontend lint and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc -b
+      - run: npm run build
+
+  deploy:
+    name: Deploy to cPanel
+    needs: [backend, frontend]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      HOST: ${{ secrets.SFTP_HOST }}
+      PORT: ${{ secrets.SFTP_PORT || '22' }}
+      USER_NAME: ${{ secrets.SFTP_USERNAME }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - name: Check settings
+        env:
+          HAS_PASSWORD: ${{ secrets.SFTP_PASSWORD != '' }}
+        run: |
+          missing=""
+          [ -n "$HOST" ] || missing="$missing SFTP_HOST"
+          [ -n "$USER_NAME" ] || missing="$missing SFTP_USERNAME"
+          [ "$HAS_PASSWORD" = "true" ] || missing="$missing SFTP_PASSWORD"
+          [ -n "$DEPLOY_PATH" ] || missing="$missing DEPLOY_PATH(variable)"
+          if [ -n "$missing" ]; then echo "::error::Missing in repository settings:$missing"; exit 1; fi
+          case "$DEPLOY_PATH" in /*) ;; *) echo "::error::DEPLOY_PATH must be an absolute path"; exit 1;; esac
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - name: Stage release (same files as scripts/package.sh)
+        run: |
+          mkdir -p release/frontend
+          cp manage.py passenger_wsgi.py .env.example README.md release/
+          cp -r backend scripts release/
+          cp -r frontend/dist release/frontend/
+          rm -rf release/backend/tests
+          find release -name '__pycache__' -prune -exec rm -rf {} +
+          echo "${GITHUB_SHA::7}" > release/REVISION
+          du -sh release
+
+      - name: Install SFTP/SSH tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp sshpass
+
+      - name: Trust the server's host key
+        env:
+          KNOWN_HOSTS: ${{ secrets.SFTP_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::SFTP_KNOWN_HOSTS is not set: trusting whatever key the server presents (add it to rule out a spoofed server)."
+            ssh-keyscan -p "$PORT" -H "$HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload over SFTP
+        env:
+          LFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+        run: |
+          # --delete only inside code folders, so files the server owns (.env, logs, tmp,
+          # staticfiles, the .htaccess files deploy.sh writes) are never touched.
+          lftp --env-password -p "$PORT" -u "$USER_NAME" "sftp://$HOST" <<EOF
+          set cmd:fail-exit yes
+          set net:max-retries 3
+          set net:timeout 30
+          set sftp:auto-confirm no
+          mkdir -pf "$DEPLOY_PATH/frontend"
+          mirror -R --delete --parallel=4 --no-perms -x '(^|/)__pycache__/' -x '(^|/)\.htaccess$' release/backend "$DEPLOY_PATH/backend"
+          mirror -R --delete --parallel=4 --no-perms -x '(^|/)\.htaccess$' release/scripts "$DEPLOY_PATH/scripts"
+          mirror -R --delete --parallel=4 --no-perms release/frontend/dist "$DEPLOY_PATH/frontend/dist"
+          put -O "$DEPLOY_PATH" release/manage.py release/passenger_wsgi.py release/.env.example release/README.md release/REVISION
+          bye
+          EOF
+
+      - name: Run scripts/deploy.sh on the server
+        env:
+          SSHPASS: ${{ secrets.SFTP_PASSWORD }}
+        run: |
+          sshpass -e ssh -p "$PORT" -o BatchMode=no -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
+            "$USER_NAME@$HOST" "cd '$DEPLOY_PATH' && SKIP_GIT_PULL=1 bash scripts/deploy.sh"
+
+      - name: Health check
+        if: env.SITE_URL != ''
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 10 "$SITE_URL/api/health"; then echo; echo "Live: $SITE_URL"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::$SITE_URL/api/health did not answer after the deploy"; exit 1

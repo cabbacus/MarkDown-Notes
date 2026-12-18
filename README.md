@@ -192,6 +192,29 @@ bash scripts/package.sh                    # no git: upload + extract the zip in
 cd ~/inkwell && bash scripts/deploy.sh     # (git pull if it's a clone) → pip → migrate → collectstatic → restart
 ```
 
+### Automatic deploys (GitHub Actions)
+`.github/workflows/deploy.yml` runs on every push:
+
+1. **Tests**: backend tests on MariaDB, a missing-migrations check, frontend lint + typecheck + build. Pull requests stop here.
+2. **Deploy** (pushes to `main` only, after the tests pass): builds the frontend, uploads the code over SFTP,
+   runs `scripts/deploy.sh` on the server over SSH (pip → migrate → collectstatic → restart), then checks `/api/health`.
+
+The upload never touches `.env`, `logs/`, `tmp/`, `staticfiles/` or the `.htaccess` files on the server.
+Files deleted from the repo are also deleted on the server inside `backend/`, `scripts/` and `frontend/dist/`.
+
+One-time setup, in GitHub → the repository → *Settings*:
+
+- *Secrets and variables → Actions → Secrets*: `SFTP_HOST`, `SFTP_PORT`, `SFTP_USERNAME`, `SFTP_PASSWORD`.
+- Recommended, same place: `SFTP_KNOWN_HOSTS`, the server's public host key, so the pipeline can't be fooled by
+  a fake server. On your PC run `ssh-keyscan -p <port> <host>` and paste the line(s) it prints.
+- *Secrets and variables → Actions → Variables*: `DEPLOY_PATH` = the app root on the server
+  (e.g. `/home/ecomdev/inkwell`), `SITE_URL` = `https://docs.mintbig.com`.
+- cPanel: the account needs **SSH access** (cPanel → *SSH Access* / *Terminal*), not SFTP alone, because the
+  deploy step runs `scripts/deploy.sh` there. `.env` and the Python app (Setup Python App) must already exist.
+- Optional: *Environments → production → Required reviewers* makes each deploy wait for your approval.
+
+Watch a run under the repository's *Actions* tab. A failed step shows its log; nothing is deployed if tests fail.
+
 ## Troubleshooting
 | Problem | Fix |
 |---|---|
