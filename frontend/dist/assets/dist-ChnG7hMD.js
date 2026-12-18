@@ -1,0 +1,1 @@
+export{g as javascript}from"./DocumentEditor-DyNTu48B.js";

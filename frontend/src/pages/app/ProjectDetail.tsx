@@ -19,6 +19,7 @@ import { Alert, Field } from '../../components/form'
 import PageHeader from '../../components/PageHeader'
 import SlugField from '../../components/SlugField'
 import NotFound from '../NotFound'
+import ProjectDocuments from './ProjectDocuments'
 
 // ------------------------------------------------------------ settings (admin)
 
@@ -98,7 +99,6 @@ function SectionRow({ section, index, count, canEdit, onMove, m }: {
     <li>
       <span className="list-main">
         <strong>{section.name}</strong>
-        <span className="muted small">No documents yet</span>
       </span>
       {canEdit && (
         <span className="row">
@@ -275,10 +275,7 @@ export default function ProjectDetail() {
       />
       {editing && <ProjectSettings project={project} onClose={() => setEditing(false)} />}
 
-      <div className="card muted-card">
-        <h2>Documents</h2>
-        <p className="muted">Writing, publishing and versions arrive in the next step. Documents will appear under the sections below.</p>
-      </div>
+      <ProjectDocuments project={project} canEdit={canEdit} />
 
       <div className="grid-2 top">
         <Sections project={project} canEdit={canEdit} />

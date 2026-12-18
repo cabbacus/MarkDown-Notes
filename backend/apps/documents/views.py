@@ -1,0 +1,290 @@
+import re
+
+from django.db import transaction
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.parsers import MultiPartParser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.clients import access
+from apps.clients.models import Section
+from apps.clients.views import get_project, require_project_edit
+
+from . import serializers as s
+from . import services
+from .models import Document, DocumentVersion, parse_version
+
+MAX_UPLOAD_BYTES = 1024 * 1024
+AUTO_SLUG_RE = re.compile(r"^untitled(-\d+)?$")
+
+
+def _docs(project):
+    return (Document.objects.alive().filter(project=project)
+            .select_related("latest_version", "owner", "draft_updated_by", "draft_restored_from"))
+
+
+def get_document(project, doc_slug) -> Document:
+    doc = _docs(project).filter(slug=doc_slug).first()
+    if doc is None:
+        raise NotFound("Document not found.")
+    return doc
+
+
+def get_version(doc, label) -> DocumentVersion:
+    parsed = parse_version(label)
+    v = parsed and doc.versions.select_related("published_by", "restored_from").filter(
+        major=parsed[0], minor=parsed[1]).first()
+    if not v:
+        raise NotFound("Version not found.")
+    return v
+
+
+def _section(project, section_id):
+    return None if section_id is None else Section.objects.get(project=project, pk=section_id)
+
+
+# ------------------------------------------------------------ list / create / upload
+
+class DocumentListView(APIView):
+    def get(self, request, client_slug, project_slug):
+        project = get_project(request, client_slug, project_slug)
+        return Response(s.DocumentListSerializer(_docs(project), many=True).data)
+
+    def post(self, request, client_slug, project_slug):
+        project = get_project(request, client_slug, project_slug)
+        require_project_edit(request, project)
+        data = s.DocumentWriteSerializer(data=request.data, context={"project": project})
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        title = v.get("title") or services.title_from_markdown(v.get("draft_content", "")) or "Untitled"
+        doc = _create(project, request.user, title, v.get("slug"), v.get("section_id"), v.get("draft_content", ""))
+        return Response(s.DocumentDetailSerializer(doc).data, status=status.HTTP_201_CREATED)
+
+
+def _create(project, user, title, slug, section_id, content) -> Document:
+    section = _section(project, section_id)
+    with transaction.atomic():
+        doc = Document.objects.create(
+            project=project, section=section, owner=user, draft_updated_by=user,
+            title=title, slug=slug or services.doc_slug(project, title),
+            order=services.next_order(project, section), draft_content=content,
+        )
+        access.clear_redirect(doc.path)
+    return doc
+
+
+class DocumentUploadView(APIView):
+    parser_classes = [MultiPartParser]
+
+    def post(self, request, client_slug, project_slug):
+        project = get_project(request, client_slug, project_slug)
+        require_project_edit(request, project)
+        f = request.FILES.get("file")
+        if f is None:
+            raise ValidationError({"file": ["Choose a .md file."]})
+        if not f.name.lower().endswith((".md", ".markdown")):
+            raise ValidationError({"file": ["Only .md and .markdown files can be uploaded."]})
+        if f.size > MAX_UPLOAD_BYTES:
+            raise ValidationError({"file": ["The file is larger than 1 MB."]})
+        try:
+            text = f.read().decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise ValidationError({"file": ["The file isn't UTF-8 text."]})
+        text = text.replace("\r\n", "\n")
+        section_id = request.data.get("section_id") or None
+        if section_id is not None:
+            if not project.sections.filter(pk=section_id).exists():
+                raise ValidationError({"section_id": ["Section not found in this project."]})
+            section_id = int(section_id)
+        title = (request.data.get("title") or "").strip()[:200] or services.title_from_markdown(text, f.name)
+        doc = _create(project, request.user, title, None, section_id, text)
+        return Response(s.DocumentDetailSerializer(doc).data, status=status.HTTP_201_CREATED)
+
+
+class DocumentReorderView(APIView):
+    """Order the documents of one section (or the project root)."""
+
+    def post(self, request, client_slug, project_slug):
+        project = get_project(request, client_slug, project_slug)
+        require_project_edit(request, project)
+        section_id = request.data.get("section_id")
+        ids = request.data.get("ids")
+        current = list(Document.objects.alive().filter(project=project, section_id=section_id)
+                       .values_list("id", flat=True))
+        if not isinstance(ids, list) or sorted(ids) != sorted(current):
+            raise ValidationError({"ids": ["Send every document id of this section exactly once."]})
+        with transaction.atomic():
+            for order, pk in enumerate(ids):
+                Document.objects.filter(pk=pk, project=project).update(order=order)
+        return Response(s.DocumentListSerializer(_docs(project), many=True).data)
+
+
+# ------------------------------------------------------------ one document
+
+class DocumentDetailView(APIView):
+    def get(self, request, client_slug, project_slug, doc_slug):
+        project = get_project(request, client_slug, project_slug)
+        doc = get_document(project, doc_slug)
+        data = s.DocumentDetailSerializer(doc).data
+        data["can_edit"] = access.can_edit_project(request.user, project)
+        return Response(data)
+
+    def patch(self, request, client_slug, project_slug, doc_slug):
+        project = get_project(request, client_slug, project_slug)
+        require_project_edit(request, project)
+        doc = get_document(project, doc_slug)
+        data = s.DocumentWriteSerializer(data=request.data, partial=True, context={"project": project, "document": doc})
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+
+        with transaction.atomic():
+            doc = Document.objects.select_for_update().get(pk=doc.pk)
+            expected = v.get("expected_revision")
+            if expected is not None and expected != doc.draft_revision:
+                return Response({"detail": "This document was changed somewhere else (another tab or person). "
+                                           "Reload to get the latest draft.", "draft_revision": doc.draft_revision},
+                                status=status.HTTP_409_CONFLICT)
+            old_path = doc.path
+            draft_changed = False
+            if "title" in v and v["title"] != doc.title:
+                doc.title, draft_changed = v["title"], True
+            if "draft_content" in v and v["draft_content"] != doc.draft_content:
+                doc.draft_content, draft_changed = v["draft_content"], True
+            if v.get("slug") and v["slug"] != doc.slug:
+                doc.slug = v["slug"]
+            elif ("title" in v and not doc.latest_version_id and AUTO_SLUG_RE.match(doc.slug)
+                  and v["title"].lower() != "untitled"):
+                # A new doc keeps following its title until it is first published.
+                doc.slug = services.doc_slug(project, doc.title, exclude_pk=doc.pk)
+            if "section_id" in v and v["section_id"] != doc.section_id:
+                doc.section = _section(project, v["section_id"])
+                doc.order = services.next_order(project, doc.section)
+            if draft_changed:
+                doc.draft_revision += 1
+                doc.draft_updated_at = timezone.now()
+                doc.draft_updated_by = request.user
+            doc.save()
+            if doc.path != old_path:
+                if doc.latest_version_id:  # only published docs have links worth keeping
+                    services.record_doc_redirect(old_path, doc)
+                access.clear_redirect(doc.path)
+        doc = get_document(project, doc.slug)
+        out = s.DocumentDetailSerializer(doc).data
+        out["can_edit"] = True
+        return Response(out)
+
+    def delete(self, request, client_slug, project_slug, doc_slug):
+        project = get_project(request, client_slug, project_slug)
+        require_project_edit(request, project)
+        doc = get_document(project, doc_slug)
+        doc.deleted_at = timezone.now()
+        # free the address: a deleted doc keeps a unique "-deleted-<id>" slug
+        doc.slug = f"{doc.slug[:60]}-deleted-{doc.pk}"
+        doc.save(update_fields=["deleted_at", "slug"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PublishView(APIView):
+    def post(self, request, client_slug, project_slug, doc_slug):
+        project = get_project(request, client_slug, project_slug)
+        require_project_edit(request, project)
+        doc = get_document(project, doc_slug)
+        data = s.PublishSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        version = services.publish(doc, request.user, **data.validated_data)
+        return Response(s.VersionListSerializer(version).data, status=status.HTTP_201_CREATED)
+
+
+class VersionListView(APIView):
+    def get(self, request, client_slug, project_slug, doc_slug):
+        project = get_project(request, client_slug, project_slug)
+        doc = get_document(project, doc_slug)
+        qs = doc.versions.select_related("published_by", "restored_from")
+        return Response(s.VersionListSerializer(qs, many=True).data)
+
+
+class VersionDetailView(APIView):
+    def get(self, request, client_slug, project_slug, doc_slug, label):
+        project = get_project(request, client_slug, project_slug)
+        doc = get_document(project, doc_slug)
+        return Response(s.VersionDetailSerializer(get_version(doc, label)).data)
+
+
+class RestoreView(APIView):
+    def post(self, request, client_slug, project_slug, doc_slug, label):
+        project = get_project(request, client_slug, project_slug)
+        require_project_edit(request, project)
+        doc = get_document(project, doc_slug)
+        version = get_version(doc, label)
+        with transaction.atomic():
+            doc = Document.objects.select_for_update().get(pk=doc.pk)
+            services.restore_to_draft(doc, version, request.user)
+        out = s.DocumentDetailSerializer(get_document(project, doc.slug)).data
+        out["can_edit"] = True
+        return Response(out)
+
+
+# ------------------------------------------------------------ reader (team session; client links in step 7)
+
+class ReaderTreeView(APIView):
+    """Sidebar: sections → documents → versions. Team sees drafts too (flagged)."""
+
+    def get(self, request, client_slug, project_slug):
+        project = get_project(request, client_slug, project_slug)
+        can_edit = access.can_edit_project(request.user, project)
+        docs = list(_docs(project).exclude(status=Document.Status.ARCHIVED))
+        versions: dict[int, list] = {}
+        for v in (DocumentVersion.objects.filter(document__in=docs)
+                  .values("document_id", "major", "minor", "created_at").order_by("-seq")):
+            versions.setdefault(v["document_id"], []).append(
+                {"label": f"v{v['major']}.{v['minor']}", "created_at": v["created_at"]})
+
+        def doc_node(d):
+            return {"title": d.title, "slug": d.slug, "status": d.status,
+                    "latest_version": d.latest_version.label if d.latest_version else None,
+                    "has_unpublished_changes": d.has_unpublished_changes,
+                    "versions": versions.get(d.id, [])}
+
+        sections = [{"id": sec.id, "name": sec.name, "slug": sec.slug,
+                     "documents": [doc_node(d) for d in docs if d.section_id == sec.id]}
+                    for sec in project.sections.all()]
+        return Response({
+            "client": {"name": project.client.name, "slug": project.client.slug},
+            "project": {"name": project.name, "slug": project.slug, "description": project.description},
+            "can_edit": can_edit,
+            "sections": sections,
+            "documents": [doc_node(d) for d in docs if d.section_id is None],
+        })
+
+
+class ReaderDocumentView(APIView):
+    def get(self, request, client_slug, project_slug, doc_slug):
+        project = get_project(request, client_slug, project_slug)
+        doc = get_document(project, doc_slug)
+        label = request.query_params.get("v")
+        version = get_version(doc, label) if label else doc.latest_version
+        if version is None:
+            raise NotFound("This document hasn't been published yet.")
+        data = s.VersionDetailSerializer(version).data
+        data.update({
+            "document": {"title": doc.title, "slug": doc.slug, "path": doc.path,
+                         "latest_version": doc.latest_version.label if doc.latest_version else None,
+                         "section": doc.section.name if doc.section else None},
+            "is_latest": doc.latest_version_id == version.id,
+            "can_edit": access.can_edit_project(request.user, project),
+        })
+        return Response(data)
+
+
+class ResolvePathView(APIView):
+    """Old (renamed) path → current path, so the reader can redirect shared links."""
+
+    def get(self, request):
+        path = (request.query_params.get("path") or "").strip("/")
+        target = services.resolve_old_path(path) if path else None
+        if target is None:
+            raise NotFound("No redirect for this path.")
+        return Response({"path": target})
+

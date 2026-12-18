@@ -1,0 +1,226 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router'
+import { ApiError } from '../../api/client'
+import { resolvePath, useReaderDoc, useReaderTree, type ReaderTree, type TreeDoc } from '../../api/documents'
+import Markdown from '../../components/Markdown'
+import { headingsOf } from '../../lib/headings'
+import NotFound from '../NotFound'
+
+const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
+
+/** On a 404, look up whether the address was renamed and follow it. */
+function useRedirectOn404(failed: boolean) {
+  const { pathname } = useLocation()
+  const [result, setResult] = useState<{ from: string; to: string | null }>()
+  useEffect(() => {
+    if (!failed) return
+    let alive = true
+    resolvePath(pathname)
+      .then((r) => alive && setResult({ from: pathname, to: `/${r.path}` }))
+      .catch(() => alive && setResult({ from: pathname, to: null }))
+    return () => {
+      alive = false
+    }
+  }, [failed, pathname])
+  if (!failed) return 'idle'
+  if (result?.from !== pathname) return 'checking'
+  return result.to ?? 'none'
+}
+
+function DocLink({ doc, base, active, activeVersion, canEdit, onNavigate }: {
+  doc: TreeDoc
+  base: string
+  active: boolean
+  activeVersion?: string
+  canEdit: boolean
+  onNavigate: () => void
+}) {
+  if (!doc.latest_version) {
+    if (!canEdit) return null
+    return (
+      <li className="tree-doc draft">
+        <Link to={`/app${base}/${doc.slug}/edit`} onClick={onNavigate}>{doc.title}</Link> <span className="badge">draft</span>
+      </li>
+    )
+  }
+  return (
+    <li className={`tree-doc ${active ? 'open' : ''}`}>
+      <NavLink end to={`${base}/${doc.slug}`} className={active && !activeVersion ? 'active' : ''} onClick={onNavigate}>
+        {doc.title}
+      </NavLink>
+      {active && doc.versions.length > 1 && (
+        <ul className="tree-versions">
+          {doc.versions.map((v, i) => (
+            <li key={v.label}>
+              <Link to={i === 0 ? `${base}/${doc.slug}` : `${base}/${doc.slug}/${v.label}`} onClick={onNavigate}
+                className={(activeVersion ?? doc.latest_version) === v.label ? 'active' : ''}>
+                {v.label}{i === 0 && ' (latest)'}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+function Sidebar({ tree, docSlug, version, open, onNavigate }: {
+  tree: ReaderTree
+  docSlug?: string
+  version?: string
+  open: boolean
+  onNavigate: () => void
+}) {
+  const base = `/${tree.client.slug}/${tree.project.slug}`
+  const list = (docs: TreeDoc[]) => docs.map((d) => (
+    <DocLink key={d.slug} doc={d} base={base} active={d.slug === docSlug} activeVersion={d.slug === docSlug ? version : undefined}
+      canEdit={tree.can_edit} onNavigate={onNavigate} />
+  ))
+  const visible = (docs: TreeDoc[]) => docs.some((d) => d.latest_version || tree.can_edit)
+  return (
+    <nav className={`reader-side ${open ? 'open' : ''}`} aria-label="Documents">
+      <div className="side-project">
+        <span className="muted small">{tree.client.name}</span>
+        <Link className="plain" to={base} onClick={onNavigate}><strong>{tree.project.name}</strong></Link>
+      </div>
+      {tree.sections.filter((s) => visible(s.documents)).map((s) => (
+        <div key={s.id} className="tree-section">
+          <div className="tree-section-name">{s.name}</div>
+          <ul>{list(s.documents)}</ul>
+        </div>
+      ))}
+      {visible(tree.documents) && (
+        <div className="tree-section">
+          {tree.sections.length > 0 && <div className="tree-section-name">Other</div>}
+          <ul>{list(tree.documents)}</ul>
+        </div>
+      )}
+    </nav>
+  )
+}
+
+function Toc({ content }: { content: string }) {
+  const items = useMemo(() => headingsOf(content).filter((h) => h.depth > 1), [content])
+  if (items.length < 2) return null
+  return (
+    <aside className="reader-toc" aria-label="On this page">
+      <div className="toc-title">On this page</div>
+      <ul>
+        {items.map((h, i) => (
+          <li key={i} className={`depth-${h.depth}`}><a href={`#${h.id}`}>{h.text}</a></li>
+        ))}
+      </ul>
+    </aside>
+  )
+}
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <button className="btn btn-small" onClick={() => navigator.clipboard.writeText(text).then(() => {
+      setDone(true)
+      setTimeout(() => setDone(false), 1500)
+    })}>
+      {done ? 'Copied' : label}
+    </button>
+  )
+}
+
+function DocumentView({ client, project, docSlug, version }: { client: string; project: string; docSlug: string; version?: string }) {
+  const navigate = useNavigate()
+  const { data, isLoading, error } = useReaderDoc(client, project, docSlug, version)
+  const is404 = error instanceof ApiError && error.status === 404
+  const redirect = useRedirectOn404(is404)
+
+  useEffect(() => {
+    if (data) document.title = `${data.title} ${data.label} · Inkwell`
+  }, [data])
+
+  if (isLoading || redirect === 'checking') return <p className="muted">Loading…</p>
+  if (redirect.startsWith('/')) return <Navigate to={redirect} replace />
+  if (!data) return (
+    <div className="reader-empty">
+      <h1>Not available</h1>
+      <p className="muted">This document or version doesn't exist, or hasn't been published yet.</p>
+    </div>
+  )
+
+  const base = `/${client}/${project}/${docSlug}`
+  return (
+    <div className="reader-doc">
+      <article>
+        {!data.is_latest && (
+          <div className="alert alert-info">
+            You're reading an older version ({data.label}).{' '}
+            <Link to={base}>Read the latest, {data.document.latest_version}</Link>
+          </div>
+        )}
+        <div className="doc-meta">
+          {data.document.section && <span className="muted small">{data.document.section}</span>}
+          <h1>{data.title}</h1>
+          <div className="row small muted">
+            <span className="badge badge-pending">{data.label}</span>
+            <span>Published {date(data.created_at)}{data.published_by && ` by ${data.published_by}`}</span>
+            {data.restored_from && <span>· restored from {data.restored_from}</span>}
+          </div>
+          {data.change_note && <p className="change-note">{data.change_note}</p>}
+          <div className="row doc-actions">
+            <CopyButton text={window.location.href} label="Copy link" />
+            <CopyButton text={data.content} label="Copy Markdown" />
+            {data.can_edit && <button className="btn btn-small" onClick={() => navigate(`/app${base}/edit`)}>Edit</button>}
+          </div>
+        </div>
+        <Markdown>{data.content}</Markdown>
+      </article>
+      <Toc content={data.content} />
+    </div>
+  )
+}
+
+function ProjectHome({ tree }: { tree: ReaderTree }) {
+  const all = [...tree.sections.flatMap((s) => s.documents), ...tree.documents]
+  const first = all.find((d) => d.latest_version)
+  if (first) return <Navigate to={`/${tree.client.slug}/${tree.project.slug}/${first.slug}`} replace />
+  return (
+    <div className="reader-empty">
+      <h1>{tree.project.name}</h1>
+      <p className="muted">Nothing has been published here yet.</p>
+      {tree.can_edit && <Link to={`/app/${tree.client.slug}/${tree.project.slug}`}>Open the project</Link>}
+    </div>
+  )
+}
+
+export default function Reader() {
+  const { clientSlug = '', projectSlug, docSlug, version } = useParams()
+  const [sideOpen, setSideOpen] = useState(false)
+  const { data: tree, error, isLoading } = useReaderTree(clientSlug, projectSlug ?? '')
+  const is404 = (error instanceof ApiError && error.status === 404) || !projectSlug
+  const redirect = useRedirectOn404(is404 && !!projectSlug)
+
+  if (!projectSlug) return <Navigate to={`/app/clients/${clientSlug}`} replace />
+  if (isLoading || redirect === 'checking') return <div className="center-page muted">Loading…</div>
+  if (redirect.startsWith('/')) return <Navigate to={redirect} replace />
+  if (!tree) return <NotFound />
+
+  return (
+    <div className="reader">
+      <header className="reader-bar">
+        <button className="btn btn-small side-toggle" aria-expanded={sideOpen} onClick={() => setSideOpen(!sideOpen)}>☰ Menu</button>
+        <Link to="/app" className="brand">Inkwell</Link>
+        <span className="crumbs">
+          <span>{tree.client.name}</span><span className="sep">/</span><span>{tree.project.name}</span>
+        </span>
+        <span className="spacer" />
+        {tree.can_edit && <Link className="btn btn-small" to={`/app/${tree.client.slug}/${tree.project.slug}`}>Project</Link>}
+      </header>
+      <div className="reader-body">
+        <Sidebar tree={tree} docSlug={docSlug} version={version} open={sideOpen} onNavigate={() => setSideOpen(false)} />
+        <main className="reader-main">
+          {docSlug
+            ? <DocumentView key={`${docSlug}/${version}`} client={tree.client.slug} project={tree.project.slug} docSlug={docSlug} version={version} />
+            : <ProjectHome tree={tree} />}
+        </main>
+      </div>
+    </div>
+  )
+}

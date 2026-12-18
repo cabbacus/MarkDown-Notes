@@ -18,6 +18,7 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.clients",
     "apps.jobs",
+    "apps.documents",
 ]
 
 MIDDLEWARE = [
