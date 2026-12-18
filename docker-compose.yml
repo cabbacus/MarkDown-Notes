@@ -1,0 +1,41 @@
+# Local development databases. Django and Vite run on your machine (see README).
+#   docker compose up -d mariadb    ← same kind of database as production (cPanel)
+#   docker compose up -d db         ← PostgreSQL (if production ever moves to a VPS)
+services:
+  mariadb:
+    image: mariadb:10.11
+    environment:
+      MARIADB_DATABASE: inkwell
+      MARIADB_USER: inkwell
+      MARIADB_PASSWORD: inkwell
+      MARIADB_ROOT_PASSWORD: root
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports:
+      - "3307:3306"
+    volumes:
+      - mariadbdata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: inkwell
+      POSTGRES_USER: inkwell
+      POSTGRES_PASSWORD: inkwell
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inkwell -d inkwell"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  mariadbdata:
+  pgdata:

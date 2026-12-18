@@ -1,0 +1,10 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<p style="margin:0 0 12px"><strong>{{ inviter }}</strong> invited you to join {{ product_name }} as <strong>{{ role }}</strong>.</p>
+{% if message %}<blockquote style="margin:0 0 16px;padding:10px 14px;border-left:3px solid #e4e0d6;color:#5f6b78;white-space:pre-line">{{ message }}</blockquote>{% endif %}
+<p style="margin:24px 0">
+  <a href="{{ accept_url }}" style="background:#2f5d8a;color:#fff;text-decoration:none;padding:11px 20px;border-radius:6px;display:inline-block">Accept invite</a>
+</p>
+<p style="margin:0;font-size:13px;color:#5f6b78">This link works once and expires on {{ expires_at|date:"j M Y" }}. If you weren't expecting it, you can ignore this email.</p>
+<p style="margin:12px 0 0;font-size:12px;color:#5f6b78;word-break:break-all">{{ accept_url }}</p>
+{% endblock %}

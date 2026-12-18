@@ -1,0 +1,27 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+staticfiles/
+*.log
+
+# node
+node_modules/
+frontend/.vite/
+# NOTE: frontend/dist is committed on purpose: cPanel can't run the Node build,
+# so the built files are deployed with `git pull`.
+
+# passenger
+tmp/
+
+# editors / os
+.vscode/
+.idea/
+.DS_Store
+inkwell-release.zip

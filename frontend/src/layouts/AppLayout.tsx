@@ -1,0 +1,39 @@
+import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+import { ROLE_LABELS, useLogout, useMe } from '../api/auth'
+
+export default function AppLayout() {
+  const { data: me } = useMe()
+  const logout = useLogout()
+  const navigate = useNavigate()
+  const locked = me?.must_change_password
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <Link to="/app" className="brand">Inkwell</Link>
+        {!locked && (
+          <nav className="nav">
+            <NavLink to="/app" end>Dashboard</NavLink>
+            <NavLink to="/app/clients">Clients</NavLink>
+            {me?.is_admin && <NavLink to="/app/team">Team</NavLink>}
+          </nav>
+        )}
+        <div className="spacer" />
+        {me && (
+          <div className="user-menu">
+            <span className="user-name">
+              {me.name || me.email} <span className="badge">{ROLE_LABELS[me.role]}</span>
+            </span>
+            {!locked && <NavLink to="/app/account/password">Password</NavLink>}
+            <button className="btn-link" onClick={() => logout.mutate(undefined, { onSuccess: () => navigate('/login', { replace: true }) })}>
+              Sign out
+            </button>
+          </div>
+        )}
+      </header>
+      <main className="content">
+        <Outlet />
+      </main>
+    </div>
+  )
+}

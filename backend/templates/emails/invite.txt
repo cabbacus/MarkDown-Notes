@@ -1,0 +1,10 @@
+{% autoescape off %}{{ inviter }} invited you to join {{ product_name }} as {{ role }}.
+{% if message %}
+"{{ message }}"
+{% endif %}
+Accept the invite and set your password:
+{{ accept_url }}
+
+This link works once and expires on {{ expires_at|date:"j M Y" }}.
+If you weren't expecting it, you can ignore this email.
+{% endautoescape %}
