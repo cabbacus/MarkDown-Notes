@@ -1,8 +1,8 @@
 {% extends "emails/base.html" %}
 {% block content %}
 <p style="margin:0 0 12px">{% if name %}Hi {{ name }},<br><br>{% endif %}<strong>{{ document }} {{ version }}</strong> is now available in {{ project }} ({{ client }}).</p>
-{% if change_note %}<p style="margin:0 0 4px;font-size:13px;color:#5f6b78">What changed:</p>
-<blockquote style="margin:0 0 16px;padding:10px 14px;border-left:3px solid #2f5d8a;white-space:pre-line">{{ change_note }}</blockquote>{% endif %}
-<p style="margin:24px 0"><a href="{{ link }}" style="background:#2f5d8a;color:#fff;text-decoration:none;padding:11px 20px;border-radius:6px;display:inline-block">Read {{ version }}</a></p>
-<p style="margin:0;font-size:13px;color:#5f6b78">This link is private to you; please don't forward it.</p>
+{% if change_note %}<p style="margin:0 0 4px;font-size:13px;color:#57534e">What changed:</p>
+<blockquote style="margin:0 0 16px;padding:10px 14px;border-left:3px solid #b4321f;white-space:pre-line">{{ change_note }}</blockquote>{% endif %}
+<p style="margin:24px 0"><a href="{{ link }}" style="background:#b4321f;color:#fff;text-decoration:none;padding:11px 20px;border-radius:4px;display:inline-block">Read {{ version }}</a></p>
+<p style="margin:0;font-size:13px;color:#57534e">This link is private to you; please don't forward it.</p>
 {% endblock %}

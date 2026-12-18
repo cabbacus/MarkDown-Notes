@@ -2,15 +2,15 @@
 {% block content %}
 <p style="margin:0 0 16px">Clients wrote <strong>{{ count }} note{{ count|pluralize }}</strong> in the last day.</p>
 {% for p in projects %}
-<h3 style="margin:24px 0 8px;font-size:15px">{{ p.name }} <span style="color:#5f6b78;font-weight:normal">({{ p.client }})</span></h3>
+<h3 style="margin:24px 0 8px;font-size:15px">{{ p.name }} <span style="color:#57534e;font-weight:normal">({{ p.client }})</span></h3>
 {% for n in p.notes %}
-<div style="margin:0 0 14px;padding:10px 14px;border-left:3px solid #2f5d8a">
+<div style="margin:0 0 14px;padding:10px 14px;border-left:3px solid #b4321f">
   <p style="margin:0 0 4px"><strong>{{ n.author }}</strong> {% if n.is_reply %}replied on{% else %}added a note on{% endif %} <strong>{{ n.document }}</strong> {{ n.version }}</p>
-  {% if n.quote %}<p style="margin:0 0 4px;color:#5f6b78;font-style:italic">“{{ n.quote }}”</p>{% endif %}
+  {% if n.quote %}<p style="margin:0 0 4px;color:#57534e;font-style:italic">“{{ n.quote }}”</p>{% endif %}
   <p style="margin:0 0 6px;white-space:pre-line">{{ n.body|truncatechars:600 }}</p>
-  <a href="{{ n.link }}" style="color:#2f5d8a">Open the note</a>
+  <a href="{{ n.link }}" style="color:#b4321f">Open the note</a>
 </div>
 {% endfor %}
 {% endfor %}
-<p style="margin:24px 0 0;color:#5f6b78;font-size:13px">You get this once a day because of your <a href="{{ settings_link }}" style="color:#5f6b78">note email setting</a>.</p>
+<p style="margin:24px 0 0;color:#57534e;font-size:13px">You get this once a day because of your <a href="{{ settings_link }}" style="color:#57534e">note email setting</a>.</p>
 {% endblock %}
