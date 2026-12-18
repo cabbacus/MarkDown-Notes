@@ -4,7 +4,7 @@
 #   Secrets:   SFTP_HOST, SFTP_PORT, SFTP_USERNAME, SFTP_PASSWORD
 #              SFTP_KNOWN_HOSTS (recommended: the server's host key line, see README → Automatic deploys)
 #   Variables: DEPLOY_PATH  e.g. /home/ecomdev/inkwell   (the app root on the server)
-#              SITE_URL     e.g. https://docs.mintbig.com
+#              SITE_URL     optional, default https://docs.mintbig.com
 name: Test and deploy
 
 on:
@@ -81,7 +81,7 @@ jobs:
       PORT: ${{ secrets.SFTP_PORT || '22' }}
       USER_NAME: ${{ secrets.SFTP_USERNAME }}
       DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
-      SITE_URL: ${{ vars.SITE_URL }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://docs.mintbig.com' }}
     steps:
       - name: Check settings
         env:
