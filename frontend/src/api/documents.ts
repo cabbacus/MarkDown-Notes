@@ -223,3 +223,23 @@ export const useSearch = (query: string, client?: string, project?: string) =>
     staleTime: 30_000,
     placeholderData: (prev) => prev,
   })
+
+export type QuickCreate = {
+  client_slug?: string
+  new_client_name?: string
+  project_slug?: string
+  new_project_name?: string
+  title?: string
+  draft_content: string
+  publish?: boolean
+}
+export type QuickCreated = { client_slug: string; project_slug: string; slug: string; path: string; published: string | null }
+
+/** One step: (optionally) new client + new project + document, optionally published. */
+export function useQuickCreate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: QuickCreate) => post<QuickCreated>('documents/quick', body),
+    onSuccess: () => ['clients', 'projects', 'documents', 'client'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })),
+  })
+}

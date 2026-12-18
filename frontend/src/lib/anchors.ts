@@ -35,8 +35,11 @@ export function anchorFromSelection(root: HTMLElement): (Anchor & { rect: DOMRec
 }
 
 function nearestHeading(root: HTMLElement, node: Node): string {
+  // Climb to the top-level Markdown block (a direct child of .markdown, or of root).
+  const container = root.querySelector('.markdown') ?? root
   let el: Node | null = node
-  while (el && el.parentNode !== root) el = el.parentNode
+  while (el && el.parentNode !== container && el !== root) el = el.parentNode
+  if (!el || el === root) return ''
   for (let n = el as Element | null; n; n = n.previousElementSibling) {
     if (/^H[1-6]$/.test(n.tagName) && n.id) return n.id
   }

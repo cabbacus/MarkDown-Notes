@@ -17,3 +17,11 @@ export function headingsOf(md: string): { depth: number; text: string; id: strin
   }
   return out
 }
+
+/** True when the Markdown opens with an H1 equal to the document title (shown separately above it). */
+export function opensWithTitle(md: string, title: string): boolean {
+  const m = /^\s*#\s+(.+?)\s*#*\s*$/m.exec(md)
+  if (!m || md.slice(0, m.index).trim()) return false
+  const norm = (s: string) => s.replace(/[*_`]/g, '').trim().toLowerCase()
+  return norm(m[1]) === norm(title)
+}

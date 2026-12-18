@@ -245,3 +245,42 @@ def test_untitled_doc_slug_follows_title_until_published(admin_client, project):
     # a chosen slug is never changed by a title edit
     r = patch(admin_client, f"{BASE}/payment-rules", {"title": "Other"})
     assert r.json()["slug"] == "payment-rules"
+
+
+# ------------------------------------------------------------ quick create
+
+def test_quick_create_new_client_project_and_publish(admin_client):
+    md = "# Kickoff notes\n\nFirst draft.\n"
+    r = admin_client.post("/api/documents/quick", {"new_client_name": "Northwind", "new_project_name": "Website",
+                                                   "draft_content": md, "publish": True},
+                          content_type="application/json")
+    assert r.status_code == 201, r.json()
+    out = r.json()
+    assert out == {"client_slug": "northwind", "project_slug": "website", "slug": "kickoff-notes",
+                   "path": "northwind/website/kickoff-notes", "published": "v1.0"}
+    from apps.documents.models import Document
+    d = Document.objects.get(slug="kickoff-notes")
+    assert d.title == "Kickoff notes" and d.status == "published"
+
+
+def test_quick_create_into_existing_project_and_validation(admin_client, member_client, admin_user, member):
+    from apps.clients.models import Client, Project, ProjectMember
+    c = Client.objects.create(name="Acme", slug="acme", created_by=admin_user)
+    p = Project.objects.create(client=c, name="Portal", slug="portal")
+    url = "/api/documents/quick"
+    ok = admin_client.post(url, {"client_slug": "acme", "project_slug": "portal", "title": "Plan"},
+                           content_type="application/json")
+    assert ok.status_code == 201 and ok.json()["slug"] == "plan" and ok.json()["published"] is None
+    # neither / both / new client without a project / publish with no text
+    for body in [{}, {"client_slug": "acme", "new_client_name": "X", "project_slug": "portal"},
+                 {"new_client_name": "Y"}, {"client_slug": "acme", "project_slug": "portal", "publish": True}]:
+        assert admin_client.post(url, body, content_type="application/json").status_code == 400
+    # members can't create clients or projects, nor write where they only view
+    assert member_client.post(url, {"new_client_name": "Z", "new_project_name": "P"},
+                              content_type="application/json").status_code == 403
+    ProjectMember.objects.create(project=p, user=member, role="viewer")
+    assert member_client.post(url, {"client_slug": "acme", "project_slug": "portal"},
+                              content_type="application/json").status_code == 403
+    ProjectMember.objects.filter(project=p, user=member).update(role="editor")
+    assert member_client.post(url, {"client_slug": "acme", "project_slug": "portal", "draft_content": "# Hi"},
+                              content_type="application/json").status_code == 201

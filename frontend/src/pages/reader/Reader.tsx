@@ -13,7 +13,7 @@ import Diff from '../../components/Diff'
 import SearchResults from '../../components/SearchResults'
 import { useDebounced } from '../../lib/search'
 import Markdown from '../../components/Markdown'
-import { headingsOf } from '../../lib/headings'
+import { headingsOf, opensWithTitle } from '../../lib/headings'
 import NotFound from '../NotFound'
 
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
@@ -286,7 +286,7 @@ function DocumentView({ client, project, docSlug, version, versions }: {
           </div>
         </div>
         <div ref={bodyRef} onMouseUp={onMouseUp} onClick={onBodyClick}>
-          <Markdown>{data.content}</Markdown>
+          <div className={opensWithTitle(data.content, data.title) ? 'skip-title' : undefined}><Markdown>{data.content}</Markdown></div>
         </div>
         {selection && (
           <button

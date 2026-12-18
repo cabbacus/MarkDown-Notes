@@ -2,7 +2,7 @@ import { markdown } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
 import { EditorView } from '@codemirror/view'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import CodeMirror from '@uiw/react-codemirror'
+import CodeMirror, { type ReactCodeMirrorRef } from '@uiw/react-codemirror'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, ApiError, formErrors } from '../../api/client'
@@ -21,6 +21,9 @@ import {
 } from '../../api/documents'
 import ConfirmButton from '../../components/ConfirmButton'
 import Diff from '../../components/Diff'
+import { opensWithTitle } from '../../lib/headings'
+import EditorToolbar from '../../components/EditorToolbar'
+import Icon from '../../components/Icon'
 import { ImageSlotContext } from '../../components/imageSlots'
 import { Alert } from '../../components/form'
 import Markdown from '../../components/Markdown'
@@ -28,13 +31,14 @@ import NotesPanel from '../../components/NotesPanel'
 import { useNotes } from '../../api/notes'
 import SlugField from '../../components/SlugField'
 import { pasteExtension } from '../../lib/editorPaste'
+import { formatKeymap } from '../../lib/mdFormat'
 import NotFound from '../NotFound'
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict'
 type Pane = 'split' | 'write' | 'preview'
 type Side = null | 'history' | 'settings' | 'publish' | 'notes'
 
-const baseExtensions = [markdown({ codeLanguages: languages }), EditorView.lineWrapping]
+const baseExtensions = [markdown({ codeLanguages: languages }), EditorView.lineWrapping, formatKeymap]
 const AUTOSAVE_MS = 1200
 
 function nextLabel(latest: string | null, bump: 'minor' | 'major') {
@@ -373,6 +377,21 @@ function Editor({ client, project, initial }: { client: string; project: string;
     [upload],
   )
 
+  const cmRef = useRef<ReactCodeMirrorRef>(null)
+  const insertImage = useCallback(async (file: File) => {
+    try {
+      const url = await upload(file)
+      const view = cmRef.current?.view
+      if (!view) return
+      const alt = file.name.replace(/\.[a-z0-9]+$/i, '').replace(/[[\]]/g, '')
+      const at = view.state.selection.main.head
+      view.dispatch({ changes: { from: at, insert: `![${alt}](${url})` }, userEvent: 'input.image' })
+      view.focus()
+    } catch {
+      setNotice("That image couldn't be uploaded. Try again, or paste it into the text.")
+    }
+  }, [upload])
+
   const fillSlot = useCallback(async (src: string, file: File) => {
     const url = await upload(file)
     const forms = Array.from(new Set([src, decodeURI(src), encodeURI(src)]))
@@ -424,30 +443,58 @@ function Editor({ client, project, initial }: { client: string; project: string;
   return (
     <div className="editor-page">
       <header className="editor-bar">
-        <nav className="crumbs" aria-label="Breadcrumb">
-          <Link to="/app">Inkwell</Link><span className="sep">/</span>
-          <Link to={`/app/clients/${client}`}>{proj?.client_name ?? client}</Link><span className="sep">/</span>
-          <Link to={`/app/${client}/${project}`}>{proj?.name ?? project}</Link>
-        </nav>
-        <input className="title-input" aria-label="Title" value={title} placeholder="Title" maxLength={200}
-          readOnly={!meta.can_edit} onChange={(e) => setTitle(e.target.value)} />
-        <span className={`save-state ${state}`} role="status">{meta.can_edit ? statusText[state] : 'Read only'}</span>
-        <div className="row">
+        <Link className="icon-btn" to={`/app/${client}/${project}`} aria-label={`Back to ${proj?.name ?? project}`} title="Back to project">
+          <Icon name="back" size={20} />
+        </Link>
+        <div className="editor-head">
+          <nav className="crumbs" aria-label="Breadcrumb">
+            <Link to={`/app/clients/${client}`}>{proj?.client_name ?? client}</Link><span className="sep">/</span>
+            <Link to={`/app/${client}/${project}`}>{proj?.name ?? project}</Link>
+          </nav>
+          <input className="title-input" aria-label="Title" value={title} placeholder="Untitled document" maxLength={200}
+            readOnly={!meta.can_edit} onChange={(e) => setTitle(e.target.value)} />
+        </div>
+        <div className="editor-status">
+          {meta.latest_version
+            ? <span className="chip chip-good">{meta.latest_version}{meta.has_unpublished_changes ? ' · edited' : ''}</span>
+            : <span className="chip">Draft</span>}
+          <span className={`save-state ${state}`} role="status">
+            <span className="dot" aria-hidden="true" />{meta.can_edit ? statusText[state] : 'Read only'}
+          </span>
+        </div>
+        <div className="editor-actions">
           <div className="seg" role="group" aria-label="View">
-            {(['write', 'split', 'preview'] as Pane[]).map((p) => (
-              <button key={p} className={pane === p ? 'active' : ''} onClick={() => setPane(p)}>{p[0].toUpperCase() + p.slice(1)}</button>
+            {([['write', 'write', 'Write'], ['split', 'columns', 'Split'], ['preview', 'eye', 'Preview']] as const).map(([p, icon, label]) => (
+              <button key={p} className={pane === p ? 'active' : ''} aria-pressed={pane === p} onClick={() => setPane(p as Pane)} title={label}>
+                <Icon name={icon} size={15} /><span className="seg-label">{label}</span>
+              </button>
             ))}
           </div>
-          {meta.latest_version && <a className="btn btn-small" href={readerUrl} target="_blank" rel="noreferrer">View {meta.latest_version}</a>}
           {meta.latest_version && (
-            <button className={`btn btn-small ${side === 'notes' ? 'active' : ''}`} onClick={() => setSide(side === 'notes' ? null : 'notes')}>Notes</button>
+            <a className="btn btn-ghost btn-small" href={readerUrl} target="_blank" rel="noreferrer" title={`Open ${meta.latest_version} as readers see it`}>
+              <Icon name="external" size={15} /><span className="hide-sm">View</span>
+            </a>
           )}
-          <button className={`btn btn-small ${side === 'history' ? 'active' : ''}`} onClick={() => setSide(side === 'history' ? null : 'history')}>History</button>
+          {meta.latest_version && (
+            <button className={`btn btn-ghost btn-small ${side === 'notes' ? 'active' : ''}`} aria-pressed={side === 'notes'}
+              onClick={() => setSide(side === 'notes' ? null : 'notes')} title="Notes">
+              <Icon name="message" size={15} /><span className="hide-sm">Notes</span>
+            </button>
+          )}
+          <button className={`btn btn-ghost btn-small ${side === 'history' ? 'active' : ''}`} aria-pressed={side === 'history'}
+            onClick={() => setSide(side === 'history' ? null : 'history')} title="Version history">
+            <Icon name="history" size={15} /><span className="hide-sm">History</span>
+          </button>
           {meta.can_edit && (
             <>
-              <button className="btn btn-small" onClick={() => setSide(side === 'settings' ? null : 'settings')}>Settings</button>
-              <button className="btn btn-small btn-primary" disabled={!meta.has_unpublished_changes && state === 'saved'}
-                onClick={() => setSide('publish')}>Publish</button>
+              <button className={`btn btn-ghost btn-small ${side === 'settings' ? 'active' : ''}`} aria-pressed={side === 'settings'}
+                onClick={() => setSide(side === 'settings' ? null : 'settings')} title="Document settings">
+                <Icon name="settings" size={15} /><span className="hide-sm">Settings</span>
+              </button>
+              <button className="btn btn-primary btn-small" disabled={!meta.has_unpublished_changes && state === 'saved'}
+                onClick={() => setSide('publish')}>
+                <Icon name="send" size={15} />Publish
+              </button>
             </>
           )}
         </div>
@@ -472,7 +519,11 @@ function Editor({ client, project, initial }: { client: string; project: string;
       <div className={`editor-main pane-${pane} ${side ? 'with-side' : ''}`}>
         {pane !== 'preview' && (
           <div className="editor-write">
+            {meta.can_edit && (
+              <EditorToolbar getView={() => cmRef.current?.view} onImage={(f) => void insertImage(f)} />
+            )}
             <CodeMirror
+              ref={cmRef}
               value={content}
               onChange={setContent}
               extensions={extensions}
@@ -486,9 +537,11 @@ function Editor({ client, project, initial }: { client: string; project: string;
         {pane !== 'write' && (
           <div className="editor-preview">
             <h1 className="preview-title">{title}</h1>
+            <div className={opensWithTitle(content, title) ? 'skip-title' : undefined}>
             <ImageSlotContext.Provider value={meta.can_edit ? fillSlot : null}>
               <Markdown>{content}</Markdown>
             </ImageSlotContext.Provider>
+            </div>
           </div>
         )}
         {side && (

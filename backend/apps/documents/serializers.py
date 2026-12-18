@@ -113,3 +113,30 @@ class PublishSerializer(serializers.Serializer):
     resolve_note_ids = serializers.ListField(child=serializers.IntegerField(), required=False, default=list,
                                              max_length=500)
     notify_clients = serializers.BooleanField(required=False, default=False)
+
+
+class QuickCreateSerializer(serializers.Serializer):
+    """One step: (existing or new) client → (existing or new) project → document with Markdown."""
+
+    client_slug = serializers.CharField(required=False, allow_blank=True, max_length=80)
+    new_client_name = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    project_slug = serializers.CharField(required=False, allow_blank=True, max_length=80)
+    new_project_name = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    title = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    draft_content = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False,
+                                          max_length=MAX_CONTENT_CHARS, default="")
+    publish = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs):
+        has_client = bool(attrs.get("client_slug")) != bool((attrs.get("new_client_name") or "").strip())
+        if not has_client:
+            raise serializers.ValidationError({"client": ["Pick a client or type a new client name."]})
+        new_client = bool((attrs.get("new_client_name") or "").strip())
+        new_project = bool((attrs.get("new_project_name") or "").strip())
+        if new_client and not new_project:
+            raise serializers.ValidationError({"project": ["Name the new client's first project."]})
+        if not new_client and bool(attrs.get("project_slug")) == new_project:
+            raise serializers.ValidationError({"project": ["Pick a project or type a new project name."]})
+        if attrs.get("publish") and not attrs.get("draft_content", "").strip():
+            raise serializers.ValidationError({"draft_content": ["Write or paste something before publishing."]})
+        return attrs

@@ -5,6 +5,8 @@ import { formErrors } from '../../api/client'
 import { useClients, useCreateClient } from '../../api/clients'
 import { Alert, Field } from '../../components/form'
 import PageHeader from '../../components/PageHeader'
+import EmptyState from '../../components/EmptyState'
+import Icon from '../../components/Icon'
 import SlugField from '../../components/SlugField'
 import { slugify } from '../../lib/slug'
 
@@ -70,12 +72,17 @@ export default function Clients() {
         {isLoading ? (
           <p className="muted">Loading…</p>
         ) : clients.length === 0 ? (
-          <div className="empty">
-            <p>No clients yet.</p>
+          <EmptyState icon="building" title="No clients yet"
+            actions={me?.is_admin && !creating && (
+              <>
+                <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" size={16} /> New client</button>
+                <Link to="/app/new" className="btn"><Icon name="file" size={16} /> Start with a document</Link>
+              </>
+            )}>
             {me?.is_admin
-              ? <p className="muted">Create your first client, then add projects for it.</p>
-              : <p className="muted">Ask an admin to add you to a project.</p>}
-          </div>
+              ? 'A client holds projects, and projects hold documents. Create one here, or start a document and create both in one go.'
+              : 'Ask an admin to add you to a project.'}
+          </EmptyState>
         ) : (
           <ul className="list">
             {clients.map((c) => (

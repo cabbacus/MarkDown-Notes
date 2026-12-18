@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useInbox, type InboxFilter, type InboxItem } from '../../api/notes'
 import { ago } from '../../lib/time'
 import PageHeader from '../../components/PageHeader'
+import EmptyState from '../../components/EmptyState'
 
 export function InboxList({ items, compact }: { items: InboxItem[]; compact?: boolean }) {
   return (
@@ -58,7 +59,11 @@ export default function Inbox() {
       </div>
       <div className="card">
         {isLoading ? <p className="muted">Loading…</p> : items.length === 0 ? (
-          <p className="muted empty">Nothing here.</p>
+          <EmptyState icon="inbox" title={filter.status === 'open' && !filter.unread && !filter.from && !filter.client ? 'Inbox zero' : 'No notes match these filters'}>
+            {filter.status === 'open'
+              ? 'When a client leaves a note on a shared document, it shows up here.'
+              : 'Try another status or clear the filters.'}
+          </EmptyState>
         ) : <InboxList items={items} />}
       </div>
     </section>

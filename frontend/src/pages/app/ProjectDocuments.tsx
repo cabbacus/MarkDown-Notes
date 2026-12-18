@@ -10,6 +10,7 @@ import {
   type DocListItem,
 } from '../../api/documents'
 import { Alert } from '../../components/form'
+import Icon from '../../components/Icon'
 
 function DocRow({ doc, project, canEdit, index, count, onMove }: {
   doc: DocListItem
@@ -89,9 +90,14 @@ export default function ProjectDocuments({ project, canEdit }: { project: Projec
             )}
             <button className="btn btn-small btn-primary" disabled={create.isPending}
               onClick={() => create.mutate({ title: 'Untitled', section_id: sectionId }, { onSuccess: (d) => open(d.slug) })}>
-              New document
+              <Icon name="plus" size={15} /> New document
             </button>
-            <button className="btn btn-small" disabled={upload.isPending} onClick={() => fileRef.current?.click()}>Upload .md</button>
+            <Link className="btn btn-small" to={`/app/new?client=${project.client_slug}&project=${project.slug}`} title="Paste Markdown into a new document">
+              <Icon name="write" size={15} /> Paste Markdown
+            </Link>
+            <button className="btn btn-small" disabled={upload.isPending} onClick={() => fileRef.current?.click()}>
+              <Icon name="upload" size={15} /> Upload .md
+            </button>
             <input ref={fileRef} type="file" accept=".md,.markdown,text/markdown" hidden onChange={(e) => {
               const file = e.target.files?.[0]
               e.target.value = ''

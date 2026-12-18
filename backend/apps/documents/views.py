@@ -12,8 +12,9 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.clients import access
+from apps.clients import serializers as cs
 from apps.clients.models import Project, Section
-from apps.clients.views import get_project, require_project_edit
+from apps.clients.views import get_client, get_project, require_admin, require_project_edit
 from apps.jobs.registry import enqueue
 from apps.notes.rematch import resolve_in
 from apps.notes.services import open_counts
@@ -82,6 +83,43 @@ def _create(project, user, title, slug, section_id, content) -> Document:
         )
         access.clear_redirect(doc.path)
     return doc
+
+
+class QuickCreateView(APIView):
+    """New document in one step, creating its client and project on the way if asked (admins only for those)."""
+
+    def post(self, request):
+        data = s.QuickCreateSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        with transaction.atomic():
+            if v.get("new_client_name", "").strip():
+                require_admin(request)
+                cdata = cs.ClientSerializer(data={"name": v["new_client_name"].strip()}, context={"request": request})
+                cdata.is_valid(raise_exception=True)
+                client = cdata.save(created_by=request.user)
+                access.clear_redirect(client.slug)
+            else:
+                client = get_client(request, v["client_slug"])
+            if v.get("new_project_name", "").strip():
+                require_admin(request)
+                pdata = cs.ProjectSerializer(data={"name": v["new_project_name"].strip()},
+                                             context={"request": request, "client": client})
+                pdata.is_valid(raise_exception=True)
+                pdata.validated_data.pop("default_sections", None)
+                project = pdata.save(client=client, created_by=request.user)
+                access.clear_redirect(project.path)
+            else:
+                project = get_project(request, client.slug, v["project_slug"])
+                require_project_edit(request, project)
+            content = v.get("draft_content", "")
+            title = (v.get("title") or "").strip() or services.title_from_markdown(content) or "Untitled"
+            doc = _create(project, request.user, title, None, None, content)
+            version = services.publish(doc, request.user) if v.get("publish") else None
+        return Response({
+            "client_slug": client.slug, "project_slug": project.slug, "slug": doc.slug, "path": doc.path,
+            "published": version.label if version else None,
+        }, status=status.HTTP_201_CREATED)
 
 
 class DocumentUploadView(APIView):

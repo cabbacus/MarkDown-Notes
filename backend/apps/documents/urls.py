@@ -21,4 +21,5 @@ urlpatterns = [
     path("reader/resolve", views.ResolvePathView.as_view()),
     path(f"reader/{P}/search", views.ReaderSearchView.as_view()),
     path("search", views.SearchView.as_view()),
+    path("documents/quick", views.QuickCreateView.as_view()),
 ]

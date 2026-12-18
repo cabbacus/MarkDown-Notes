@@ -12,6 +12,7 @@ import {
   type TeamUser,
 } from '../../api/team'
 import ConfirmButton from '../../components/ConfirmButton'
+import PageHeader from '../../components/PageHeader'
 import { Alert, Field, PASSWORD_HINT } from '../../components/form'
 
 const ROLES: Role[] = ['admin', 'member', 'viewer']
@@ -198,8 +199,7 @@ export default function Team() {
 
   return (
     <section>
-      <h1>Team</h1>
-      <p className="muted">Invite colleagues, set their role, or disable access. There's no public sign-up.</p>
+      <PageHeader title="Team" subtitle="Invite colleagues, set their role, or disable access. There's no public sign-up." />
       <AddPerson />
       <PendingInvites />
       <div className="card">

@@ -21,6 +21,7 @@ import NotFound from './pages/NotFound'
 const DocumentEditor = lazy(() => import('./pages/app/DocumentEditor'))
 const Reader = lazy(() => import('./pages/reader/Reader'))
 const ShareOpen = lazy(() => import('./pages/ShareOpen'))
+const NewDocument = lazy(() => import('./pages/app/NewDocument'))
 const Loading = ({ children }: { children: ReactNode }) => (
   <Suspense fallback={<div className="center-page muted">Loading…</div>}>{children}</Suspense>
 )
@@ -41,6 +42,7 @@ export const router = createBrowserRouter([
     element: <RequireAuth><AppLayout /></RequireAuth>,
     children: [
       { index: true, element: <Dashboard /> },
+      { path: 'new', element: <Loading><NewDocument /></Loading> },
       { path: 'account', element: <Account /> },
       { path: 'account/password', element: <ChangePassword /> },
       { path: 'search', element: <Search /> },
