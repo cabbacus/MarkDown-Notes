@@ -1,0 +1,250 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { formErrors } from '../api/client'
+import { useNoteMutations, useNotes, type Anchor, type NoteMessage, type NoteStatus, type Thread, type Visibility } from '../api/notes'
+import { ago } from '../lib/time'
+import ConfirmButton from './ConfirmButton'
+
+const STATUS: Record<NoteStatus, string> = { open: 'Open', resolved: 'Resolved', wont_fix: "Won't fix", outdated: 'Outdated' }
+
+type Ctx = { client: string; project: string; doc: string }
+
+function Composer({ onSubmit, placeholder, busy, team, defaultVisibility, lockVisibility, autoFocus, onCancel, submitLabel = 'Add note' }: {
+  onSubmit: (body: string, visibility: Visibility) => Promise<unknown>
+  placeholder: string
+  busy: boolean
+  team: boolean
+  defaultVisibility: Visibility
+  lockVisibility?: boolean
+  autoFocus?: boolean
+  onCancel?: () => void
+  submitLabel?: string
+}) {
+  const [body, setBody] = useState('')
+  const [visibility, setVisibility] = useState<Visibility>(defaultVisibility)
+  const [error, setError] = useState<string>()
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setError(undefined)
+    try {
+      await onSubmit(body, visibility)
+      setBody('')
+    } catch (err) {
+      const f = formErrors(err)
+      setError(f.general ?? Object.values(f.fields)[0])
+    }
+  }
+
+  return (
+    <form className="composer" onSubmit={submit}>
+      <textarea rows={3} maxLength={5000} value={body} placeholder={placeholder} autoFocus={autoFocus}
+        onChange={(e) => setBody(e.target.value)}
+        onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') submit(e) }} />
+      {error && <small className="field-error">{error}</small>}
+      <div className="row">
+        {team && !lockVisibility && (
+          <select aria-label="Who can see this" value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
+            <option value="internal">Team only</option>
+            <option value="client">Team and client</option>
+          </select>
+        )}
+        {team && lockVisibility && <span className="muted small">Team only</span>}
+        <span className="spacer" />
+        {onCancel && <button type="button" className="btn btn-small" onClick={onCancel}>Cancel</button>}
+        <button className="btn btn-small btn-primary" disabled={busy || !body.trim()}>{submitLabel}</button>
+      </div>
+    </form>
+  )
+}
+
+function Message({ m, ctx, team }: { m: NoteMessage; ctx: Ctx; team: boolean }) {
+  const mut = useNoteMutations(ctx.client, ctx.project, ctx.doc)
+  const [editing, setEditing] = useState(false)
+  if (m.deleted) return <div className="note-msg deleted muted small">Note deleted</div>
+  return (
+    <div className="note-msg">
+      <div className="note-meta">
+        <strong>{m.author.is_me ? 'You' : m.author.name}</strong>
+        {m.author.kind === 'client' && <span className="badge">client</span>}
+        {team && m.visibility === 'internal' && <span className="badge badge-internal">team only</span>}
+        <span className="muted small" title={new Date(m.created_at).toLocaleString()}>{ago(m.created_at)}{m.edited_at && ' · edited'}</span>
+      </div>
+      {editing ? (
+        <EditBody m={m} ctx={ctx} onDone={() => setEditing(false)} />
+      ) : (
+        <p className="note-body">{m.body}</p>
+      )}
+      {!editing && (m.can_edit || m.can_delete) && (
+        <div className="note-actions">
+          {m.can_edit && <button className="btn-link small" onClick={() => setEditing(true)}>Edit</button>}
+          {m.can_delete && <ConfirmButton className="btn-link small" confirmLabel="Delete?" onConfirm={() => mut.remove.mutate(m.id)}>Delete</ConfirmButton>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EditBody({ m, ctx, onDone }: { m: NoteMessage; ctx: Ctx; onDone: () => void }) {
+  const mut = useNoteMutations(ctx.client, ctx.project, ctx.doc)
+  const [body, setBody] = useState(m.body)
+  return (
+    <form className="composer" onSubmit={(e) => { e.preventDefault(); mut.update.mutate({ id: m.id, body }, { onSuccess: onDone }) }}>
+      <textarea rows={3} maxLength={5000} value={body} autoFocus onChange={(e) => setBody(e.target.value)} />
+      <div className="row">
+        <span className="spacer" />
+        <button type="button" className="btn btn-small" onClick={onDone}>Cancel</button>
+        <button className="btn btn-small btn-primary" disabled={!body.trim() || mut.update.isPending}>Save</button>
+      </div>
+    </form>
+  )
+}
+
+function ThreadCard({ t, ctx, team, version, latest, focused, onQuoteClick }: {
+  t: Thread
+  ctx: Ctx
+  team: boolean
+  version?: string
+  latest?: string | null
+  focused: boolean
+  onQuoteClick?: (t: Thread) => void
+}) {
+  const mut = useNoteMutations(ctx.client, ctx.project, ctx.doc)
+  const [replying, setReplying] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (focused) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [focused])
+
+  const setStatus = (status: NoteStatus) => mut.update.mutate({ id: t.id, status })
+  const otherVersion = version && t.version !== version
+
+  return (
+    <div ref={ref} className={`thread status-${t.status} ${focused ? 'focused' : ''} ${t.unread ? 'unread' : ''}`} data-thread={t.id}>
+      <div className="thread-head">
+        <span className={`badge status-badge ${t.status}`}>{STATUS[t.status]}{t.resolved_in && ` in ${t.resolved_in}`}</span>
+        {otherVersion && <span className="muted small">on {t.version}</span>}
+        {t.unread && <span className="unread-dot" title="New" />}
+        <span className="spacer" />
+        {t.can_change_status && (
+          t.status === 'open' ? (
+            <span className="row">
+              <button className="btn btn-small" onClick={() => setStatus('resolved')} title={latest ? `Resolved in ${latest}` : undefined}>Resolve</button>
+              <button className="btn btn-small" onClick={() => setStatus('wont_fix')}>Won't fix</button>
+            </span>
+          ) : (
+            <button className="btn btn-small" onClick={() => setStatus('open')}>Reopen</button>
+          )
+        )}
+      </div>
+      {t.anchor && (
+        <button type="button" className="note-quote" onClick={() => onQuoteClick?.(t)} title="Show in the document">
+          “{t.anchor.quote}”
+        </button>
+      )}
+      <Message m={t} ctx={ctx} team={team} />
+      {t.replies.length > 0 && (
+        <div className="replies">{t.replies.map((r) => <Message key={r.id} m={r} ctx={ctx} team={team} />)}</div>
+      )}
+      {!t.deleted && (replying ? (
+        <Composer
+          team={team}
+          busy={mut.reply.isPending}
+          placeholder={team && t.visibility === 'client' ? 'Reply (the client sees this unless you pick Team only)' : 'Reply'}
+          defaultVisibility={t.visibility === 'internal' ? 'internal' : 'client'}
+          lockVisibility={t.visibility === 'internal'}
+          autoFocus
+          submitLabel="Reply"
+          onCancel={() => setReplying(false)}
+          onSubmit={(body, visibility) => mut.reply.mutateAsync({ id: t.id, body, visibility }).then(() => setReplying(false))}
+        />
+      ) : (
+        <button className="btn-link small" onClick={() => setReplying(true)}>Reply</button>
+      ))}
+    </div>
+  )
+}
+
+export default function NotesPanel({ client, project, doc, version, latest, team, pendingAnchor, onClearAnchor, focusId, onQuoteClick, onClose, onThreads }: {
+  client: string
+  project: string
+  doc: string
+  version?: string // version being read; new notes attach to it
+  latest?: string | null
+  team: boolean
+  pendingAnchor?: Anchor | null
+  onClearAnchor?: () => void
+  focusId?: number | null
+  onQuoteClick?: (t: Thread) => void
+  onClose?: () => void
+  onThreads?: (threads: Thread[]) => void
+}) {
+  const ctx = { client, project, doc }
+  const { data: threads = [], isLoading } = useNotes(client, project, doc)
+  const mut = useNoteMutations(client, project, doc)
+  const [filter, setFilter] = useState<'open' | 'all'>('open')
+  const marked = useRef(new Set<number>())
+
+  useEffect(() => { onThreads?.(threads) }, [threads, onThreads])
+
+  // Team: opening the panel marks its threads as read.
+  useEffect(() => {
+    if (!team) return
+    const ids = threads.filter((t) => t.unread && !marked.current.has(t.id)).map((t) => t.id)
+    if (!ids.length) return
+    ids.forEach((id) => marked.current.add(id))
+    const timer = setTimeout(() => mut.markRead.mutate(ids), 1500)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threads, team])
+
+  const shown = useMemo(() => {
+    const list = filter === 'open' ? threads.filter((t) => t.status === 'open' || t.id === focusId) : threads
+    return [...list].sort((a, b) => b.last_activity_at.localeCompare(a.last_activity_at))
+  }, [threads, filter, focusId])
+  const openCount = threads.filter((t) => t.status === 'open').length
+
+  return (
+    <aside className="notes-panel" aria-label="Notes">
+      <div className="notes-head">
+        <h2>Notes</h2>
+        <select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value as 'open' | 'all')}>
+          <option value="open">Open ({openCount})</option>
+          <option value="all">All ({threads.length})</option>
+        </select>
+        <span className="spacer" />
+        {onClose && <button className="btn btn-small" onClick={onClose} aria-label="Close notes">✕</button>}
+      </div>
+
+      {pendingAnchor && (
+        <div className="pending-quote">
+          <span>“{pendingAnchor.quote}”</span>
+          <button className="btn-link small" onClick={onClearAnchor}>Remove</button>
+        </div>
+      )}
+      <Composer
+        key={pendingAnchor?.quote ?? 'general'}
+        team={team}
+        busy={mut.create.isPending}
+        autoFocus={!!pendingAnchor}
+        defaultVisibility={team ? 'internal' : 'client'}
+        placeholder={pendingAnchor ? 'Note on the selected text' : version ? `Note on ${version} (select text in the document to note a passage)` : 'Add a note'}
+        onSubmit={(body, visibility) => mut.create.mutateAsync({
+          body, visibility, version,
+          ...(pendingAnchor ? { anchor_quote: pendingAnchor.quote, anchor_prefix: pendingAnchor.prefix,
+            anchor_suffix: pendingAnchor.suffix, anchor_block: pendingAnchor.block } : {}),
+        }).then(() => onClearAnchor?.())}
+      />
+
+      {isLoading ? <p className="muted">Loading…</p> : shown.length === 0 ? (
+        <p className="muted small">{threads.length ? 'No open notes.' : 'No notes yet.'}</p>
+      ) : (
+        <div className="threads">
+          {shown.map((t) => (
+            <ThreadCard key={t.id} t={t} ctx={ctx} team={team} version={version} latest={latest}
+              focused={t.id === focusId} onQuoteClick={onQuoteClick} />
+          ))}
+        </div>
+      )}
+    </aside>
+  )
+}

@@ -131,6 +131,7 @@ export type TreeDoc = {
   status: DocStatus
   latest_version: string | null
   has_unpublished_changes: boolean
+  open_notes: number
   versions: { label: string; created_at: string }[]
 }
 
@@ -151,6 +152,7 @@ export type ReaderDoc = VersionDetail & {
   document: { title: string; slug: string; path: string; latest_version: string | null; section: string | null }
   is_latest: boolean
   can_edit: boolean
+  viewer: Viewer
 }
 
 export const useReaderTree = (client: string, project: string) =>

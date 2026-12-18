@@ -1,11 +1,14 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { ROLE_LABELS, useLogout, useMe } from '../api/auth'
+import { useInboxCount } from '../api/notes'
 
 export default function AppLayout() {
   const { data: me } = useMe()
   const logout = useLogout()
   const navigate = useNavigate()
   const locked = me?.must_change_password
+  const { data: inbox } = useInboxCount(!!me && !locked)
+  const unread = inbox?.unread ?? 0
 
   return (
     <div className="app-shell">
@@ -14,6 +17,7 @@ export default function AppLayout() {
         {!locked && (
           <nav className="nav">
             <NavLink to="/app" end>Dashboard</NavLink>
+            <NavLink to="/app/inbox">Inbox{unread > 0 && <span className="count">{unread}</span>}</NavLink>
             <NavLink to="/app/clients">Clients</NavLink>
             {me?.is_admin && <NavLink to="/app/team">Team</NavLink>}
           </nav>

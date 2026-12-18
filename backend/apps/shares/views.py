@@ -147,9 +147,18 @@ def _email_hint(email: str) -> str:
     return f"{local[:1]}{'•' * max(len(local) - 1, 2)}@{domain}"
 
 
+def _safe_next(share: ClientShare, nxt) -> str | None:
+    """Only pages inside the shared project (e.g. from a 'new reply' email)."""
+    base = f"/{share.project.client.slug}/{share.project.slug}"
+    if isinstance(nxt, str) and (nxt == base or nxt.startswith(base + "/") or nxt.startswith(base + "?")) \
+            and "//" not in nxt and "\\" not in nxt:
+        return nxt
+    return None
+
+
 def _opened(request, share: ClientShare, verified: bool) -> Response:
     ClientShare.objects.filter(pk=share.pk).update(last_opened_at=timezone.now(), open_count=share.open_count + 1)
-    resp = Response({"redirect": _landing(share)})
+    resp = Response({"redirect": _safe_next(share, request.data.get("next")) or _landing(share)})
     access.add_to_cookie(request, resp, share, verified)
     return resp
 

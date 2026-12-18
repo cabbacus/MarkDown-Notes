@@ -6,6 +6,7 @@ import ChangePassword from './pages/app/ChangePassword'
 import ClientDetail from './pages/app/ClientDetail'
 import Clients from './pages/app/Clients'
 import Dashboard from './pages/app/Dashboard'
+import Inbox from './pages/app/Inbox'
 import ProjectDetail from './pages/app/ProjectDetail'
 import Team from './pages/app/Team'
 import AcceptInvite from './pages/auth/AcceptInvite'
@@ -41,6 +42,7 @@ export const router = createBrowserRouter([
       { path: 'account/password', element: <ChangePassword /> },
       { path: 'team', element: <RequireAdmin><Team /></RequireAdmin> },
       { path: 'clients', element: <Clients /> },
+      { path: 'inbox', element: <Inbox /> },
       { path: 'clients/:clientSlug', element: <ClientDetail /> },
       { path: ':clientSlug/:projectSlug', element: <ProjectDetail /> },
     ],

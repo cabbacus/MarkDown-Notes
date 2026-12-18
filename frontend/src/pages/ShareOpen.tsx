@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { formErrors } from '../api/client'
 import { openShare, resendShareCode, verifyShare, type OpenResult } from '../api/shares'
@@ -9,6 +9,8 @@ import AuthCard from '../layouts/AuthCard'
 /** /s/:token — check the link, ask for the email code if needed, then go to the reader. */
 export default function ShareOpen() {
   const { token = '' } = useParams()
+  const [params] = useSearchParams()
+  const next = params.get('next') // e.g. from a 'new reply' email; the server keeps it inside the shared project
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [state, setState] = useState<'checking' | 'invalid' | 'verify'>('checking')
@@ -28,7 +30,7 @@ export default function ShareOpen() {
   useEffect(() => {
     if (started.current) return // StrictMode runs effects twice in dev
     started.current = true
-    openShare(token).then(
+    openShare(token, next).then(
       (r) => {
         if ('redirect' in r) go(r.redirect)
         else {
@@ -46,7 +48,7 @@ export default function ShareOpen() {
     setBusy(true)
     setError(undefined)
     try {
-      go((await verifyShare(token, code)).redirect)
+      go((await verifyShare(token, code, next)).redirect)
     } catch (err) {
       const f = formErrors(err)
       setError(f.fields.code ?? f.general)

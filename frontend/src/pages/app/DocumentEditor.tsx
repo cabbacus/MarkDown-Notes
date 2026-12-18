@@ -23,13 +23,14 @@ import Diff from '../../components/Diff'
 import { ImageSlotContext } from '../../components/imageSlots'
 import { Alert } from '../../components/form'
 import Markdown from '../../components/Markdown'
+import NotesPanel from '../../components/NotesPanel'
 import SlugField from '../../components/SlugField'
 import { pasteExtension } from '../../lib/editorPaste'
 import NotFound from '../NotFound'
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict'
 type Pane = 'split' | 'write' | 'preview'
-type Side = null | 'history' | 'settings' | 'publish'
+type Side = null | 'history' | 'settings' | 'publish' | 'notes'
 
 const baseExtensions = [markdown({ codeLanguages: languages }), EditorView.lineWrapping]
 const AUTOSAVE_MS = 1200
@@ -387,6 +388,9 @@ function Editor({ client, project, initial }: { client: string; project: string;
             ))}
           </div>
           {meta.latest_version && <a className="btn btn-small" href={readerUrl} target="_blank" rel="noreferrer">View {meta.latest_version}</a>}
+          {meta.latest_version && (
+            <button className={`btn btn-small ${side === 'notes' ? 'active' : ''}`} onClick={() => setSide(side === 'notes' ? null : 'notes')}>Notes</button>
+          )}
           <button className={`btn btn-small ${side === 'history' ? 'active' : ''}`} onClick={() => setSide(side === 'history' ? null : 'history')}>History</button>
           {meta.can_edit && (
             <>
@@ -444,6 +448,10 @@ function Editor({ client, project, initial }: { client: string; project: string;
                 setSide(null)
                 setNotice(`Published ${v.label}.`)
               }} />
+            )}
+            {side === 'notes' && (
+              <NotesPanel client={client} project={project} doc={meta.slug} latest={meta.latest_version} team
+                onClose={() => setSide(null)} />
             )}
             {side === 'history' && (
               <HistoryPanel client={client} project={project} meta={meta} draft={content} onRestore={doRestore} />

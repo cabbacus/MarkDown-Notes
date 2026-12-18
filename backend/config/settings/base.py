@@ -20,6 +20,7 @@ INSTALLED_APPS = [
     "apps.jobs",
     "apps.documents",
     "apps.shares",
+    "apps.notes",
 ]
 
 MIDDLEWARE = [
@@ -130,6 +131,7 @@ REST_FRAMEWORK = {
         "password_reset": env("THROTTLE_PASSWORD_RESET", default="5/hour"),
         "token": env("THROTTLE_TOKEN", default="30/min"),
         "image_upload": env("THROTTLE_IMAGE_UPLOAD", default="200/hour"),
+        "notes": env("THROTTLE_NOTES", default="120/hour"),
     },
 }
 

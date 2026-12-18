@@ -1,6 +1,23 @@
 import { Link } from 'react-router'
 import { useMe } from '../../api/auth'
 import { useMyProjects, type Project } from '../../api/clients'
+import { useInbox } from '../../api/notes'
+import { InboxList } from './Inbox'
+
+function RecentNotes() {
+  const { data: items = [] } = useInbox({ status: 'open' })
+  const waiting = items.filter((i) => i.unread || i.waiting_on_team).slice(0, 5)
+  if (!waiting.length) return null
+  return (
+    <div className="card">
+      <div className="row spread">
+        <h2>Needs your attention</h2>
+        <Link to="/app/inbox" className="small">Open inbox</Link>
+      </div>
+      <InboxList items={waiting} compact />
+    </div>
+  )
+}
 
 function groupByClient(projects: Project[]) {
   const groups = new Map<string, { name: string; slug: string; projects: Project[] }>()
@@ -23,7 +40,8 @@ export default function Dashboard() {
         <h1>Welcome{me?.name ? `, ${me.name.split(' ')[0]}` : ''}</h1>
         {me?.is_admin && <Link to="/app/clients" className="btn">Manage clients</Link>}
       </div>
-      <p className="muted">Your projects. The notes inbox arrives with client sharing.</p>
+      <p className="muted">Your projects and the latest notes.</p>
+      <RecentNotes />
 
       {isLoading ? (
         <p className="muted">Loading…</p>

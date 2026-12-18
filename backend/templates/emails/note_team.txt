@@ -1,0 +1,8 @@
+{% autoescape off %}{{ author }} (client) {% if is_reply %}replied on{% else %}added a note on{% endif %} {{ document }} {{ version }} · {{ project }} ({{ client }})
+{% if quote %}
+"{{ quote }}"
+{% endif %}
+{{ body }}
+
+Open the note: {{ link }}
+{% endautoescape %}

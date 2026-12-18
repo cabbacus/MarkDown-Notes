@@ -1,0 +1,9 @@
+{% autoescape off %}{{ author }} replied to your note on {{ document }} ({{ project }}).
+{% if quote %}
+"{{ quote }}"
+{% endif %}
+{{ body }}
+
+Open the conversation (private link, please don't forward):
+{{ link }}
+{% endautoescape %}

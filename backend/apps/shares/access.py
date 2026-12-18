@@ -72,6 +72,7 @@ def add_to_cookie(request, response, share: ClientShare, verified: bool):
 class Reader:
     project: Project
     share: ClientShare | None = None  # None = team member
+    user: object | None = None  # the team user (when share is None)
 
     @property
     def is_team(self) -> bool:
@@ -99,7 +100,7 @@ def reader_for(request, client_slug: str, project_slug: str) -> Reader:
         project = (Project.objects.visible_to(user).select_related("client")
                    .filter(client__slug=client_slug, slug=project_slug).first())
         if project:
-            return Reader(project=project)
+            return Reader(project=project, user=user)
     for share in cookie_shares(request):
         p = share.project
         if p.client.slug == client_slug and p.slug == project_slug:

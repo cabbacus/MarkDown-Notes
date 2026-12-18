@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, Navigate, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../api/auth'
 import { ApiError } from '../../api/client'
 import { leaveShares, useMyShares } from '../../api/shares'
+import { useNotes, type Anchor, type Thread } from '../../api/notes'
+import NotesPanel from '../../components/NotesPanel'
+import { anchorFromSelection, paintHighlights, rangeForAnchor } from '../../lib/anchors'
 import AuthCard from '../../layouts/AuthCard'
 import { resolvePath, useReaderDoc, useReaderTree, type ReaderTree, type TreeDoc } from '../../api/documents'
 import Markdown from '../../components/Markdown'
@@ -51,6 +54,7 @@ function DocLink({ doc, base, active, activeVersion, canEdit, onNavigate }: {
     <li className={`tree-doc ${active ? 'open' : ''}`}>
       <NavLink end to={`${base}/${doc.slug}`} className={active && !activeVersion ? 'active' : ''} onClick={onNavigate}>
         {doc.title}
+        {doc.open_notes > 0 && <span className="count" title={`${doc.open_notes} open notes`}>{doc.open_notes}</span>}
       </NavLink>
       {active && doc.versions.length > 1 && (
         <ul className="tree-versions">
@@ -132,13 +136,45 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 
 function DocumentView({ client, project, docSlug, version }: { client: string; project: string; docSlug: string; version?: string }) {
   const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
   const { data, isLoading, error } = useReaderDoc(client, project, docSlug, version)
   const is404 = error instanceof ApiError && error.status === 404
   const redirect = useRedirectOn404(is404)
+  const noteParam = Number(params.get('note')) || null
+  const [notesOpen, setNotesOpen] = useState(!!noteParam)
+  const [focusId, setFocusId] = useState<number | null>(noteParam)
+  const [pending, setPending] = useState<Anchor | null>(null)
+  const [selection, setSelection] = useState<(Anchor & { pos: { top?: number; left?: number } }) | null>(null)
+  const [threads, setThreads] = useState<Thread[]>([])
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const ranges = useRef(new Map<number, Range>())
 
   useEffect(() => {
     if (data) document.title = `${data.title} ${data.label} · Inkwell`
   }, [data])
+
+  // Highlight noted passages of this version (CSS Highlight API: React's DOM is untouched).
+  useEffect(() => {
+    const root = bodyRef.current
+    ranges.current.clear()
+    if (root && data) {
+      for (const t of threads) {
+        if (!t.anchor || t.version !== data.label || t.status !== 'open' || t.deleted) continue
+        const r = rangeForAnchor(root, t.anchor)
+        if (r) ranges.current.set(t.id, r)
+      }
+    }
+    paintHighlights('inkwell-note', [...ranges.current].filter(([id]) => id !== focusId).map(([, r]) => r))
+    const f = focusId ? ranges.current.get(focusId) : undefined
+    paintHighlights('inkwell-note-focus', f ? [f] : [])
+  }, [threads, data, focusId])
+
+  useEffect(() => () => {
+    paintHighlights('inkwell-note', [])
+    paintHighlights('inkwell-note-focus', [])
+  }, [])
+
+  const onThreads = useCallback((t: Thread[]) => setThreads(t), [])
 
   if (isLoading || redirect === 'checking') return <p className="muted">Loading…</p>
   if (redirect.startsWith('/')) return <Navigate to={redirect} replace />
@@ -150,8 +186,52 @@ function DocumentView({ client, project, docSlug, version }: { client: string; p
   )
 
   const base = `/${client}/${project}/${docSlug}`
+  const team = data.viewer.kind === 'team'
+  const openHere = threads.filter((t) => t.status === 'open' && !t.deleted).length
+
+  function onMouseUp() {
+    setTimeout(() => {
+      const found = bodyRef.current ? anchorFromSelection(bodyRef.current) : null
+      if (!found) return setSelection(null)
+      const { rect, ...anchor } = found
+      setSelection({ ...anchor, pos: floatPosition(rect, bodyRef.current) })
+    }, 0)
+  }
+
+  function onBodyClick(e: React.MouseEvent) {
+    if (window.getSelection()?.isCollapsed === false) return
+    for (const [id, r] of ranges.current) {
+      for (const rect of r.getClientRects()) {
+        if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+          setFocusId(id)
+          setNotesOpen(true)
+          return
+        }
+      }
+    }
+  }
+
+  function showInDocument(t: Thread) {
+    setFocusId(t.id)
+    const r = ranges.current.get(t.id)
+    if (r) {
+      const rect = r.getBoundingClientRect()
+      window.scrollBy({ top: rect.top - window.innerHeight / 3, behavior: 'smooth' })
+    }
+  }
+
+  function closeNotes() {
+    setNotesOpen(false)
+    setFocusId(null)
+    setPending(null)
+    if (params.has('note')) {
+      params.delete('note')
+      setParams(params, { replace: true })
+    }
+  }
+
   return (
-    <div className="reader-doc">
+    <div className={`reader-doc ${notesOpen ? 'with-notes' : ''}`}>
       <article>
         {!data.is_latest && (
           <div className="alert alert-info">
@@ -169,16 +249,63 @@ function DocumentView({ client, project, docSlug, version }: { client: string; p
           </div>
           {data.change_note && <p className="change-note">{data.change_note}</p>}
           <div className="row doc-actions">
-            <CopyButton text={window.location.href} label="Copy link" />
+            <button className={`btn btn-small ${notesOpen ? 'active' : ''}`} onClick={() => (notesOpen ? closeNotes() : setNotesOpen(true))}>
+              Notes{openHere > 0 && <span className="count">{openHere}</span>}
+            </button>
+            <CopyButton text={window.location.origin + window.location.pathname} label="Copy link" />
             <CopyButton text={data.content} label="Copy Markdown" />
             {data.can_edit && <button className="btn btn-small" onClick={() => navigate(`/app${base}/edit`)}>Edit</button>}
           </div>
         </div>
-        <Markdown>{data.content}</Markdown>
+        <div ref={bodyRef} onMouseUp={onMouseUp} onClick={onBodyClick}>
+          <Markdown>{data.content}</Markdown>
+        </div>
+        {selection && (
+          <button
+            className="btn btn-small btn-primary add-note-float"
+            style={selection.pos}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const { pos: _pos, ...anchor } = selection
+              setPending(anchor)
+              setNotesOpen(true)
+              setSelection(null)
+              window.getSelection()?.removeAllRanges()
+            }}
+          >
+            + Add note
+          </button>
+        )}
       </article>
-      <Toc content={data.content} />
+      {notesOpen ? (
+        <NotesPanel client={client} project={project} doc={docSlug} version={data.label} latest={data.document.latest_version}
+          team={team} pendingAnchor={pending} onClearAnchor={() => setPending(null)} focusId={focusId}
+          onQuoteClick={showInDocument} onClose={closeNotes} onThreads={onThreads} />
+      ) : (
+        <>
+          <Toc content={data.content} />
+          <NotesLoader client={client} project={project} doc={docSlug} onThreads={onThreads} />
+        </>
+      )}
     </div>
   )
+}
+
+/** Place the "Add note" button just above the selection, relative to the article. */
+function floatPosition(rect: DOMRect, body: HTMLElement | null) {
+  const article = body?.closest('article')?.getBoundingClientRect()
+  if (!article) return {}
+  return {
+    top: rect.top - article.top - 40,
+    left: Math.max(0, Math.min(article.width - 100, rect.left - article.left + rect.width / 2 - 50)),
+  }
+}
+
+/** Keeps highlights and the Notes count up to date while the panel is closed. */
+function NotesLoader({ client, project, doc, onThreads }: { client: string; project: string; doc: string; onThreads: (t: Thread[]) => void }) {
+  const { data } = useNotes(client, project, doc)
+  useEffect(() => { if (data) onThreads(data) }, [data, onThreads])
+  return null
 }
 
 function ProjectHome({ tree }: { tree: ReaderTree }) {

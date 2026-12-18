@@ -63,8 +63,9 @@ export type OpenResult =
   | { redirect: string }
   | { verify: true; email_hint: string; project: string; client: string }
 
-export const openShare = (token: string) => post<OpenResult>('s/open', { token })
-export const verifyShare = (token: string, code: string) => post<{ redirect: string }>('s/verify', { token, code })
+export const openShare = (token: string, next?: string | null) => post<OpenResult>('s/open', { token, next: next || undefined })
+export const verifyShare = (token: string, code: string, next?: string | null) =>
+  post<{ redirect: string }>('s/verify', { token, code, next: next || undefined })
 export const resendShareCode = (token: string) => post<{ email_hint: string }>('s/resend-code', { token })
 export const leaveShares = (share_id?: number) => post('s/leave', share_id ? { share_id } : {})
 

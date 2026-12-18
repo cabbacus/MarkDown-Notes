@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 from apps.clients import access
 from apps.clients.models import Section
 from apps.clients.views import get_project, require_project_edit
+from apps.notes.services import open_counts
 from apps.shares.access import can_edit, reader_for
 
 from . import images
@@ -263,11 +264,14 @@ class ReaderTreeView(ReaderView):
             versions.setdefault(v["document_id"], []).append(
                 {"label": f"v{v['major']}.{v['minor']}", "created_at": v["created_at"]})
 
+        counts = open_counts(reader, docs)
+
         def doc_node(d):
             vs = versions.get(d.id, [])
             return {"title": d.title, "slug": d.slug, "status": d.status,
                     "latest_version": d.latest_version.label if d.latest_version else None,
                     "has_unpublished_changes": d.has_unpublished_changes if reader.is_team else False,
+                    "open_notes": counts.get(d.id, 0),
                     "versions": vs if reader.can_view_history else vs[:1]}
 
         sections = [{"id": sec.id, "name": sec.name, "slug": sec.slug,
