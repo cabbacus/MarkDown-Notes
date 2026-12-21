@@ -1,1 +1,0 @@
-export{d as html}from"./DocumentEditor-BD2wrNUz.js";
