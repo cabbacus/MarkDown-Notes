@@ -73,6 +73,7 @@ code { font-family: var(--font-mono); font-size: 0.88em; }
 .status { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
 
 /* ---- layout ---- */
+.spacer { flex: 1; }
 .narrow-section { max-width: 560px; }
 .small { font-size: 0.86rem; }
 .stack { display: grid; gap: 1rem; }
@@ -427,6 +428,9 @@ details summary:hover { color: var(--ink); }
 .status-badge.open { background: var(--accent-soft); color: var(--accent-hover); }
 .status-badge.resolved { background: var(--good-soft); color: var(--good); }
 .status-badge.outdated { background: var(--warn-soft); color: var(--warn); }
+.badge-public { background: var(--accent-soft); color: var(--accent-hover); }
+.public-link { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.4rem; padding: 0.5rem 0.6rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); font-size: 0.82rem; }
+.public-link code { flex: 1; min-width: 0; }
 .badge-internal { background: #ece7f3; color: #4c3575; }
 .unread-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
 .note-quote {

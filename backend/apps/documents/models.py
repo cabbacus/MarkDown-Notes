@@ -40,6 +40,8 @@ class Document(models.Model):
     draft_updated_at = models.DateTimeField(auto_now_add=True)
     draft_updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    # Public: anyone with the URL can read the latest published version (no sign-in, no notes, no history).
+    is_public = models.BooleanField(default=False)
     latest_version = models.ForeignKey("DocumentVersion", null=True, blank=True,
                                        on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)

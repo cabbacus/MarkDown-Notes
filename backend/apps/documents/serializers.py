@@ -43,7 +43,7 @@ class DocumentListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Document
         fields = ["id", "title", "slug", "section_id", "order", "status", "latest_version", "published_at",
-                  "has_unpublished_changes", "owner", "draft_updated_at", "created_at"]
+                  "has_unpublished_changes", "is_public", "owner", "draft_updated_at", "created_at"]
 
     def get_latest_version(self, obj):
         return obj.latest_version.label if obj.latest_version else None
@@ -78,6 +78,7 @@ class DocumentWriteSerializer(serializers.Serializer):
     draft_content = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False,
                                           max_length=MAX_CONTENT_CHARS)
     expected_revision = serializers.IntegerField(required=False)
+    is_public = serializers.BooleanField(required=False)
 
     def validate_title(self, value):
         value = value.strip()

@@ -18,6 +18,16 @@ Full spec: [doc/inkwell-spec-review.md](doc/inkwell-spec-review.md).
 └── docker-compose.yml      local MariaDB (3307) and Postgres (5433)
 ```
 
+## Who can read a document
+
+| Reader | How they get in | What they see |
+|---|---|---|
+| Team | Sign in | Everything in their projects, drafts included |
+| Client | Share link from the project's Shares tab | Shared, published documents; notes; history if allowed |
+| Anyone | The document is marked **Public** (editor → Settings) | The latest published version of public documents only. No drafts, older versions or notes, and no team names or emails |
+
+A public document's URL is its normal reader address, e.g. `https://docs.mintbig.com/acme/portal/faq`. Turning **Public** off takes effect on the next page load.
+
 ---
 
 ## Local development

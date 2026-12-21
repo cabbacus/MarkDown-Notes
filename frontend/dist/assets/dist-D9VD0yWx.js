@@ -1,0 +1,1 @@
+export{g as javascript}from"./DocumentEditor-BD2wrNUz.js";

@@ -29,6 +29,7 @@ function DocRow({ doc, project, canEdit, index, count, onMove }: {
           {doc.latest_version ? (
             <>
               <span className="badge badge-pending">{doc.latest_version}</span>
+              {doc.is_public && <> <span className="badge badge-public" title="Anyone with the link can read it">public</span></>}
               {doc.has_unpublished_changes && <> · draft has unpublished changes</>}
             </>
           ) : (
