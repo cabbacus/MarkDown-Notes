@@ -225,6 +225,9 @@ function SettingsPanel({ client, project, meta, onSaved, onDeleted }: {
   const m = useDocumentMutations(client, project, meta.slug)
   const [slug, setSlug] = useState(meta.slug)
   const [sectionId, setSectionId] = useState<string>(meta.section_id ? String(meta.section_id) : '')
+  const [isPublic, setIsPublic] = useState(meta.is_public)
+  const [copied, setCopied] = useState(false)
+  const publicUrl = `${window.location.origin}/${meta.path}`
   const [err, setErr] = useState<ReturnType<typeof formErrors>>()
   const [busy, setBusy] = useState(false)
 
@@ -233,7 +236,7 @@ function SettingsPanel({ client, project, meta, onSaved, onDeleted }: {
     setBusy(true)
     setErr(undefined)
     try {
-      onSaved(await saveDocument(client, project, meta.slug, { slug, section_id: sectionId ? Number(sectionId) : null }))
+      onSaved(await saveDocument(client, project, meta.slug, { slug, section_id: sectionId ? Number(sectionId) : null, is_public: isPublic }))
     } catch (error) {
       setErr(formErrors(error))
     } finally {
@@ -255,6 +258,24 @@ function SettingsPanel({ client, project, meta, onSaved, onDeleted }: {
           <option value="">No section (project top level)</option>
           {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
+      </div>
+      <div className="field">
+        <label className="check">
+          <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
+          <span><strong>Public</strong>: anyone with the link can read it, no sign-in</span>
+        </label>
+        <small className="muted">
+          Only the latest published version is shown. Drafts, older versions and notes stay private.
+          {isPublic && !meta.latest_version && ' Publish it once to make it visible.'}
+        </small>
+        {meta.is_public && meta.latest_version && (
+          <div className="public-link">
+            <code className="break">{publicUrl}</code>
+            <button type="button" className="btn btn-small" onClick={() => {
+              void navigator.clipboard.writeText(publicUrl).then(() => setCopied(true))
+            }}>{copied ? 'Copied' : 'Copy link'}</button>
+          </div>
+        )}
       </div>
       <div className="row">
         <button className="btn btn-primary" disabled={busy}>Save settings</button>

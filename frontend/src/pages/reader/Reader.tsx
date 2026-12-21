@@ -208,9 +208,11 @@ function DocumentView({ client, project, docSlug, version, versions }: {
 
   const base = `/${client}/${project}/${docSlug}`
   const team = data.viewer.kind === 'team'
+  const canNote = data.viewer.kind !== 'public' // public visitors read only
   const openHere = threads.filter((t) => t.status === 'open' && !t.deleted).length
 
   function onMouseUp() {
+    if (!canNote) return
     setTimeout(() => {
       const found = bodyRef.current ? anchorFromSelection(bodyRef.current) : null
       if (!found) return setSelection(null)
@@ -271,9 +273,11 @@ function DocumentView({ client, project, docSlug, version, versions }: {
           </div>
           {data.change_note && <p className="change-note">{data.change_note}</p>}
           <div className="row doc-actions">
-            <button className={`btn btn-small ${notesOpen ? 'active' : ''}`} onClick={() => (notesOpen ? closeNotes() : setNotesOpen(true))}>
-              Notes{openHere > 0 && <span className="count">{openHere}</span>}
-            </button>
+            {canNote && (
+              <button className={`btn btn-small ${notesOpen ? 'active' : ''}`} onClick={() => (notesOpen ? closeNotes() : setNotesOpen(true))}>
+                Notes{openHere > 0 && <span className="count">{openHere}</span>}
+              </button>
+            )}
             {versions.length > 1 && (
               <Link className="btn btn-small" to={`${base}/diff/${versions[Math.min(versions.indexOf(data.label) + 1, versions.length - 1)]}...${data.label}`}>
                 Compare
@@ -305,7 +309,9 @@ function DocumentView({ client, project, docSlug, version, versions }: {
           </button>
         )}
       </article>
-      {notesOpen ? (
+      {!canNote ? (
+        <Toc content={data.content} />
+      ) : notesOpen ? (
         <NotesPanel client={client} project={project} doc={docSlug} version={data.label} latest={data.document.latest_version}
           team={team} pendingAnchor={pending} onClearAnchor={() => setPending(null)} focusId={focusId}
           onQuoteClick={showInDocument} onClose={closeNotes} onThreads={onThreads} />
@@ -462,12 +468,13 @@ export default function Reader() {
   if (status === 401 || status === 403) return <NeedAccess />
   if (!tree) return me ? <NotFound /> : <NoLongerShared />
   const client = tree.viewer.kind === 'client' ? tree.viewer : null
+  const isPublic = tree.viewer.kind === 'public'
 
   return (
     <div className="reader">
       <header className="reader-bar">
         <button className="btn btn-small side-toggle" aria-expanded={sideOpen} onClick={() => setSideOpen(!sideOpen)}>☰ Menu</button>
-        <Link to={client ? `/${tree.client.slug}/${tree.project.slug}` : '/app'} className="brand">Inkwell</Link>
+        <Link to={client || isPublic ? `/${tree.client.slug}/${tree.project.slug}` : '/app'} className="brand">Inkwell</Link>
         <span className="crumbs">
           <span>{tree.client.name}</span><span className="sep">/</span><span>{tree.project.name}</span>
         </span>
@@ -481,6 +488,7 @@ export default function Reader() {
             })}>Leave</button>
           </>
         )}
+        {isPublic && <Link className="btn btn-small" to="/login">Team sign in</Link>}
         {tree.can_edit && <Link className="btn btn-small" to={`/app/${tree.client.slug}/${tree.project.slug}`}>Project</Link>}
       </header>
       <div className="reader-body">

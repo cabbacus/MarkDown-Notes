@@ -13,6 +13,7 @@ export type DocListItem = {
   latest_version: string | null
   published_at: string | null
   has_unpublished_changes: boolean
+  is_public: boolean
   owner: string | null
   draft_updated_at: string
   created_at: string
@@ -59,6 +60,7 @@ export type DocWrite = {
   section_id?: number | null
   draft_content?: string
   expected_revision?: number
+  is_public?: boolean
 }
 
 const enc = encodeURIComponent
@@ -153,6 +155,7 @@ export type TreeDoc = {
 
 export type Viewer =
   | { kind: 'team' }
+  | { kind: 'public' }
   | { kind: 'client'; email: string; share_id: number; expires_at: string; can_view_history: boolean }
 
 export type ReaderTree = {

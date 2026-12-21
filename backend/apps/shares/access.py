@@ -1,4 +1,4 @@
-"""Who is reading: a team member (session) or a client (share cookie).
+"""Who is reading: a team member (session), a client (share cookie), or anyone (public documents).
 
 The share cookie is signed and holds [{"s": share_id, "h": token_hash prefix, "v": verified}].
 Every request re-checks the share in the database, so revoking, expiry and
@@ -71,22 +71,37 @@ def add_to_cookie(request, response, share: ClientShare, verified: bool):
 @dataclass
 class Reader:
     project: Project
-    share: ClientShare | None = None  # None = team member
+    share: ClientShare | None = None  # None = team member or public visitor
     user: object | None = None  # the team user (when share is None)
+    public: bool = False  # anonymous visitor: public, published documents only
 
     @property
     def is_team(self) -> bool:
-        return self.share is None
+        return self.share is None and not self.public
+
+    @property
+    def is_public(self) -> bool:
+        return self.public
 
     @property
     def can_view_history(self) -> bool:
+        if self.public:
+            return False
         return self.is_team or self.share.can_view_history
 
     def documents(self):
-        """Documents this reader may see (team: all alive; client: shared + published)."""
+        """Documents this reader may see (team: all alive; client: shared + published; public: public + published)."""
+        if self.public:
+            return public_documents(self.project)
         if self.is_team:
             return Document.objects.alive().filter(project=self.project)
         return self.share.allowed_documents()
+
+
+def public_documents(project):
+    return (Document.objects.alive()
+            .filter(project=project, is_public=True, latest_version__isnull=False)
+            .exclude(status=Document.Status.ARCHIVED))
 
 
 def _team_user(request):
@@ -94,7 +109,11 @@ def _team_user(request):
     return u if (u and u.is_authenticated and not u.must_change_password) else None
 
 
-def reader_for(request, client_slug: str, project_slug: str) -> Reader:
+def reader_for(request, client_slug: str, project_slug: str, allow_public: bool = False) -> Reader:
+    """Team first, then a client share, then (only where the caller allows it) public documents.
+
+    Notes and other interactive endpoints never pass allow_public, so public visitors can only read.
+    """
     user = _team_user(request)
     if user:
         project = (Project.objects.visible_to(user).select_related("client")
@@ -105,6 +124,11 @@ def reader_for(request, client_slug: str, project_slug: str) -> Reader:
         p = share.project
         if p.client.slug == client_slug and p.slug == project_slug:
             return Reader(project=p, share=share)
+    if allow_public:
+        project = (Project.objects.select_related("client")
+                   .filter(client__slug=client_slug, slug=project_slug, status="active", client__archived_at__isnull=True).first())
+        if project and public_documents(project).exists():
+            return Reader(project=project, public=True)
     if user or read_cookie(request):
         raise NotFound("Project not found.")
     raise NotAuthenticated("Sign in, or open the link from your email.")

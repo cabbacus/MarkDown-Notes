@@ -205,6 +205,8 @@ class DocumentDetailView(APIView):
                   and v["title"].lower() != "untitled"):
                 # A new doc keeps following its title until it is first published.
                 doc.slug = services.doc_slug(project, doc.title, exclude_pk=doc.pk)
+            if "is_public" in v:
+                doc.is_public = v["is_public"]
             if "section_id" in v and v["section_id"] != doc.section_id:
                 doc.section = _section(project, v["section_id"])
                 doc.order = services.next_order(project, doc.section)
@@ -308,6 +310,8 @@ class ReaderView(APIView):
 def _viewer(reader):
     if reader.is_team:
         return {"kind": "team"}
+    if reader.is_public:
+        return {"kind": "public"}
     return {"kind": "client", "email": reader.share.email, "share_id": reader.share.pk,
             "expires_at": reader.share.expires_at, "can_view_history": reader.share.can_view_history}
 
@@ -316,7 +320,7 @@ class ReaderTreeView(ReaderView):
     """Sidebar: sections → documents → versions. Team sees drafts (flagged); clients only what's shared."""
 
     def get(self, request, client_slug, project_slug):
-        reader = reader_for(request, client_slug, project_slug)
+        reader = reader_for(request, client_slug, project_slug, allow_public=True)
         project = reader.project
         docs = list(reader.documents().exclude(status=Document.Status.ARCHIVED)
                     .select_related("latest_version", "section"))
@@ -326,7 +330,7 @@ class ReaderTreeView(ReaderView):
             versions.setdefault(v["document_id"], []).append(
                 {"label": f"v{v['major']}.{v['minor']}", "created_at": v["created_at"]})
 
-        counts = open_counts(reader, docs)
+        counts = {} if reader.is_public else open_counts(reader, docs)
 
         def doc_node(d):
             vs = versions.get(d.id, [])
@@ -353,7 +357,7 @@ class ReaderTreeView(ReaderView):
 
 class ReaderDocumentView(ReaderView):
     def get(self, request, client_slug, project_slug, doc_slug):
-        reader = reader_for(request, client_slug, project_slug)
+        reader = reader_for(request, client_slug, project_slug, allow_public=True)
         doc = reader.documents().select_related("latest_version", "section").filter(slug=doc_slug).first()
         if doc is None:
             raise NotFound("Document not found.")
@@ -372,6 +376,8 @@ class ReaderDocumentView(ReaderView):
             "can_edit": can_edit(request, reader),
             "viewer": _viewer(reader),
         })
+        if reader.is_public:
+            data["published_by"] = None  # don't show team names or emails to anonymous visitors
         return Response(data)
 
 
@@ -381,7 +387,7 @@ class ReaderSearchView(ReaderView):
     throttle_scope = "search"
 
     def get(self, request, client_slug, project_slug):
-        reader = reader_for(request, client_slug, project_slug)
+        reader = reader_for(request, client_slug, project_slug, allow_public=True)
         results = search.search(reader.documents(), request.query_params.get("q", ""), include_drafts=reader.is_team)
         return Response({"results": results})
 
@@ -408,7 +414,7 @@ class ResolvePathView(ReaderView):
         if len(parts) < 2:
             raise NotFound("No redirect for this path.")
         try:
-            reader_for(request, parts[0], parts[1])  # only reveal paths the reader can open
+            reader_for(request, parts[0], parts[1], allow_public=True)  # only reveal paths the reader can open
         except (NotFound, NotAuthenticated):
             raise NotFound("No redirect for this path.")
         return Response({"path": target})
