@@ -1,4 +1,3 @@
-import { lazy, Suspense, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router'
 import { RedirectIfAuthed, RequireAdmin, RequireAuth } from './components/guards'
 import AppLayout from './layouts/AppLayout'
@@ -16,15 +15,7 @@ import ForgotPassword from './pages/auth/ForgotPassword'
 import Login from './pages/auth/Login'
 import ResetPassword from './pages/auth/ResetPassword'
 import NotFound from './pages/NotFound'
-
-// Heavy pages (CodeMirror, Markdown renderer) load on demand.
-const DocumentEditor = lazy(() => import('./pages/app/DocumentEditor'))
-const Reader = lazy(() => import('./pages/reader/Reader'))
-const ShareOpen = lazy(() => import('./pages/ShareOpen'))
-const NewDocument = lazy(() => import('./pages/app/NewDocument'))
-const Loading = ({ children }: { children: ReactNode }) => (
-  <Suspense fallback={<div className="center-page muted">Loading…</div>}>{children}</Suspense>
-)
+import { DocumentEditor, Loading, NewDocument, Reader, ShareOpen } from './lazyPages'
 
 // Route map follows spec §12: team area under /app, reader URLs at the root.
 // Reserved first segments (can't be client slugs): app, api, admin, login, logout,
