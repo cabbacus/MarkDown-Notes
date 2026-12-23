@@ -32,7 +32,7 @@ A public document's URL is its normal reader address, e.g. `https://docs.mintbig
 
 ## Local development
 
-Requirements: Python 3.14 (same as cPanel), Node 20+, Docker, [uv](https://docs.astral.sh/uv/) (or plain `pip`).
+Requirements: Python 3.14 (same as cPanel), Node 20.19+ or 22.12+ (Vite 8; CI uses Node 24), Docker, [uv](https://docs.astral.sh/uv/) (or plain `pip`).
 
 ```bash
 # one-time
@@ -44,7 +44,9 @@ uv venv -p 3.14 .venv && uv pip install -p .venv -r backend/requirements-dev.txt
 .venv/bin/python manage.py createsuperuser # your admin login (email + password)
 (cd frontend && npm install)
 
-# every day: two terminals
+# every day
+docker compose up -d mariadb               # the container doesn't restart on its own after a reboot
+# then two terminals
 .venv/bin/python manage.py runserver       # Django on :8000
 cd frontend && npm run dev                 # open http://localhost:5173
 ```
@@ -236,3 +238,4 @@ Watch a run under the repository's *Actions* tab. A failed step shows its log; n
 | `PostgreSQL 14 or later is required (found 9.6)` | Use MySQL: `DATABASE_URL=mysql://...` (step 2) |
 | `Access denied for user` | User not added to the database with ALL PRIVILEGES, or the password needs URL-encoding |
 | Changes not showing | `touch ~/inkwell/tmp/restart.txt` or **Restart** in Setup Python App |
+| Locally: `Can't connect to MySQL server on '127.0.0.1' ([Errno 111] Connection refused)` from `runserver` or `pytest` | The MariaDB container isn't running (e.g. after a reboot): `docker compose up -d mariadb` |
