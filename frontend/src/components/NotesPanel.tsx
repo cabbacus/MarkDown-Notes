@@ -8,6 +8,24 @@ const STATUS: Record<NoteStatus, string> = { open: 'Open', resolved: 'Resolved',
 
 type Ctx = { client: string; project: string; doc: string }
 
+/** What a note points at: an image thumbnail, a block's opening words, or the selected text. */
+export function AnchorPreview({ a }: { a: Anchor }) {
+  if (a.kind === 'image') return (
+    <span className="anchor-preview anchor-image">
+      {a.src && <img src={a.src} alt="" loading="lazy" />}
+      <span>{a.quote || 'Image'}</span>
+    </span>
+  )
+  const short = a.quote.length > 140 ? `${a.quote.slice(0, 140)}…` : a.quote
+  return (
+    <span className={`anchor-preview ${a.kind === 'block' ? 'anchor-block' : ''}`}>
+      {a.kind === 'block' ? short : `“${short}”`}
+    </span>
+  )
+}
+
+const pendingLabel = (a: Anchor) => a.kind === 'image' ? 'Note on this image' : a.kind === 'block' ? 'Note on this section' : 'Note on the selected text'
+
 function Composer({ onSubmit, placeholder, busy, team, defaultVisibility, lockVisibility, autoFocus, onCancel, submitLabel = 'Add note' }: {
   onSubmit: (body: string, visibility: Visibility) => Promise<unknown>
   placeholder: string
@@ -140,7 +158,7 @@ function ThreadCard({ t, ctx, team, version, latest, focused, onQuoteClick }: {
       </div>
       {t.anchor && (
         <button type="button" className="note-quote" onClick={() => onQuoteClick?.(t)} title="Show in the document">
-          “{t.anchor.quote}”
+          <AnchorPreview a={t.anchor} />
         </button>
       )}
       <Message m={t} ctx={ctx} team={team} />
@@ -219,21 +237,22 @@ export default function NotesPanel({ client, project, doc, version, latest, team
 
       {pendingAnchor && (
         <div className="pending-quote">
-          <span>“{pendingAnchor.quote}”</span>
+          <span><small className="muted">{pendingLabel(pendingAnchor)}</small><AnchorPreview a={pendingAnchor} /></span>
           <button className="btn-link small" onClick={onClearAnchor}>Remove</button>
         </div>
       )}
       <Composer
-        key={pendingAnchor?.quote ?? 'general'}
+        key={pendingAnchor ? `${pendingAnchor.kind}:${pendingAnchor.src}:${pendingAnchor.quote}` : 'general'}
         team={team}
         busy={mut.create.isPending}
         autoFocus={!!pendingAnchor}
         defaultVisibility={team ? 'internal' : 'client'}
-        placeholder={pendingAnchor ? 'Note on the selected text' : version ? `Note on ${version} (select text in the document to note a passage)` : 'Add a note'}
+        placeholder={pendingAnchor ? pendingLabel(pendingAnchor) : version ? `Note on ${version} (hover a section or image and click the note button, or select text)` : 'Add a note'}
         onSubmit={(body, visibility) => mut.create.mutateAsync({
           body, visibility, version,
           ...(pendingAnchor ? { anchor_quote: pendingAnchor.quote, anchor_prefix: pendingAnchor.prefix,
-            anchor_suffix: pendingAnchor.suffix, anchor_block: pendingAnchor.block } : {}),
+            anchor_suffix: pendingAnchor.suffix, anchor_block: pendingAnchor.block,
+            anchor_kind: pendingAnchor.kind ?? 'text', anchor_src: pendingAnchor.src ?? '' } : {}),
         }).then(() => onClearAnchor?.())}
       />
 

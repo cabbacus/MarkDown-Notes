@@ -63,7 +63,7 @@ def thread_out(t: Note, reader: Reader, can_moderate: bool, read_at=None) -> dic
     out.update({
         "document": t.document.slug,
         "anchor": {"block": t.anchor_block, "quote": t.anchor_quote, "prefix": t.anchor_prefix,
-                   "suffix": t.anchor_suffix} if t.anchor_quote else None,
+                   "suffix": t.anchor_suffix, "kind": t.anchor_kind, "src": t.anchor_src} if t.is_anchored else None,
         "status": t.status,
         "resolved_in": t.resolved_in.label if t.resolved_in else None,
         "outdated_in": t.outdated_in.label if t.outdated_in else None,

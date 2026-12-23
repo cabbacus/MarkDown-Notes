@@ -4,7 +4,9 @@ import { projectPath } from './documents'
 
 export type NoteStatus = 'open' | 'resolved' | 'wont_fix' | 'outdated'
 export type Visibility = 'client' | 'internal'
-export type Anchor = { block: string; quote: string; prefix: string; suffix: string }
+export type AnchorKind = 'text' | 'block' | 'image'
+/** Where a note points: selected text, a whole block (quote = start of its text) or an image (src). */
+export type Anchor = { block: string; quote: string; prefix: string; suffix: string; kind?: AnchorKind; src?: string }
 
 export type NoteMessage = {
   id: number
@@ -40,6 +42,8 @@ export type NoteCreate = {
   anchor_quote?: string
   anchor_prefix?: string
   anchor_suffix?: string
+  anchor_kind?: AnchorKind
+  anchor_src?: string
 }
 
 const base = (client: string, project: string, doc: string) =>

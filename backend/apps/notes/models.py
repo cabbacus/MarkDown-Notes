@@ -10,6 +10,11 @@ MAX_BODY = 5000
 class Note(models.Model):
     """A thread (parent is None) or a reply. Status and anchor live on the thread."""
 
+    class AnchorKind(models.TextChoices):
+        TEXT = "text", "Selected text"
+        BLOCK = "block", "Whole block (heading, paragraph, list item…)"
+        IMAGE = "image", "Image"
+
     class Visibility(models.TextChoices):
         CLIENT = "client", "Team and client"
         INTERNAL = "internal", "Team only"
@@ -34,6 +39,13 @@ class Note(models.Model):
     anchor_quote = models.CharField(max_length=500, blank=True)
     anchor_prefix = models.CharField(max_length=64, blank=True)
     anchor_suffix = models.CharField(max_length=64, blank=True)
+    # Block notes quote the start of the block; image notes keep the image URL (quote = alt text).
+    anchor_kind = models.CharField(max_length=5, choices=AnchorKind.choices, default=AnchorKind.TEXT)
+    anchor_src = models.CharField(max_length=500, blank=True)
+
+    @property
+    def is_anchored(self) -> bool:
+        return bool(self.anchor_quote) or (self.anchor_kind == self.AnchorKind.IMAGE and bool(self.anchor_src))
 
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
     resolved_in = models.ForeignKey(DocumentVersion, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

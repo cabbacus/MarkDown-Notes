@@ -116,7 +116,7 @@ function PublishPanel({ client, project, meta, beforePublish, onDone, onClose }:
                   onChange={(e) => setResolve(e.target.checked ? [...resolve, t.id] : resolve.filter((x) => x !== t.id))} />
                 <span>
                   <strong>{t.author.name}</strong>{t.author.kind === 'client' && <span className="badge">client</span>}{' '}
-                  {t.anchor && <em className="muted">“{t.anchor.quote.slice(0, 60)}{t.anchor.quote.length > 60 ? '…' : ''}” </em>}
+                  {t.anchor && <em className="muted">{t.anchor.kind === 'image' ? `Image${t.anchor.quote ? `: ${t.anchor.quote.slice(0, 50)}` : ''}` : `“${t.anchor.quote.slice(0, 60)}${t.anchor.quote.length > 60 ? '…' : ''}”`} </em>}
                   {t.body.slice(0, 120)}{t.body.length > 120 ? '…' : ''}
                 </span>
               </label>

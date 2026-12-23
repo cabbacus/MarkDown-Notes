@@ -6,7 +6,9 @@ import { ApiError } from '../../api/client'
 import { leaveShares, useMyShares } from '../../api/shares'
 import { useNotes, type Anchor, type Thread } from '../../api/notes'
 import NotesPanel from '../../components/NotesPanel'
+import BlockNotes from './BlockNotes'
 import { anchorFromSelection, paintHighlights, rangeForAnchor } from '../../lib/anchors'
+import { elementForThread } from '../../lib/blocks'
 import AuthCard from '../../layouts/AuthCard'
 import { resolvePath, useReaderDoc, useReaderTree, useSearch, type ReaderTree, type TreeDoc } from '../../api/documents'
 import Diff from '../../components/Diff'
@@ -291,7 +293,7 @@ function DocumentView({ client, project, docSlug, version, versions }: {
     ranges.current.clear()
     if (root && data) {
       for (const t of threads) {
-        if (!t.anchor || t.version !== data.label || t.status !== 'open' || t.deleted) continue
+        if (!t.anchor || (t.anchor.kind ?? 'text') !== 'text' || t.version !== data.label || t.status !== 'open' || t.deleted) continue
         const r = rangeForAnchor(root, t.anchor)
         if (r) ranges.current.set(t.id, r)
       }
@@ -347,11 +349,23 @@ function DocumentView({ client, project, docSlug, version, versions }: {
 
   function showInDocument(t: Thread) {
     setFocusId(t.id)
-    const r = ranges.current.get(t.id)
-    if (r) {
-      const rect = r.getBoundingClientRect()
+    const target = ranges.current.get(t.id) ?? (bodyRef.current && elementForThread(bodyRef.current, t))
+    if (target) {
+      const rect = target.getBoundingClientRect()
       window.scrollBy({ top: rect.top - window.innerHeight / 3, behavior: 'smooth' })
     }
+  }
+
+  function noteOnBlock(a: Anchor) {
+    setSelection(null)
+    setFocusId(null)
+    setPending(a)
+    setNotesOpen(true)
+  }
+
+  function openThread(id: number) {
+    setFocusId(id)
+    setNotesOpen(true)
   }
 
   function closeNotes() {
@@ -403,6 +417,10 @@ function DocumentView({ client, project, docSlug, version, versions }: {
         <div ref={bodyRef} onMouseUp={onMouseUp} onClick={onBodyClick}>
           <div className={opensWithTitle(data.content, data.title) ? 'skip-title' : undefined}><Markdown>{data.content}</Markdown></div>
         </div>
+        {canNote && (
+          <BlockNotes bodyRef={bodyRef} threads={threads} label={data.label} content={data.content}
+            focusId={focusId} onAdd={noteOnBlock} onOpen={openThread} />
+        )}
         {selection && (
           <button
             className="btn btn-small btn-primary add-note-float"
