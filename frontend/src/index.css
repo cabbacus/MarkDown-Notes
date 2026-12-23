@@ -530,6 +530,61 @@ details summary:hover { color: var(--ink); }
 }
 .pending-quote span { flex: 1; }
 .add-note-float { position: absolute; z-index: 10; box-shadow: 0 4px 14px rgba(28, 25, 23, 0.18); }
+.pending-quote span { display: flex; flex-direction: column; gap: 0.2rem; }
+.pending-quote small { font-family: var(--font-ui); font-style: normal; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.anchor-preview { display: block; }
+.anchor-preview.anchor-block { font-style: normal; }
+.anchor-preview.anchor-image { display: flex; align-items: center; gap: 0.55rem; font-style: normal; }
+.anchor-preview.anchor-image img { width: 52px; height: 38px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); flex-shrink: 0; background: var(--surface); }
+
+/* Figma-style block notes: hover a block for the add button (left margin), pins with counts (right margin). */
+.block-notes { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.block-hover, .block-focus { position: absolute; border-radius: 6px; pointer-events: none; transition: top 80ms ease, height 80ms ease; }
+.block-hover { background: rgba(180, 50, 31, 0.045); box-shadow: inset 0 0 0 1px rgba(180, 50, 31, 0.14); }
+.block-hover.is-image { background: transparent; box-shadow: inset 0 0 0 2px rgba(180, 50, 31, 0.45); }
+.block-focus { background: rgba(245, 196, 168, 0.28); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.block-bar { position: absolute; right: -1.05rem; width: 3px; border-radius: 2px; background: var(--mark-strong); }
+.block-gutter { position: absolute; inset: 0; pointer-events: none; }
+.gutter-add, .note-pin {
+  position: absolute; pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 0.2rem;
+  font-family: var(--font-ui); cursor: pointer; transition: background var(--ease), color var(--ease), transform var(--ease), box-shadow var(--ease);
+}
+/* The add button sits in the left margin; its padding fills the gap to the text so the pointer can reach it. */
+.gutter-add {
+  left: -3.1rem; width: 2rem; height: 2rem; margin-left: 0; border-radius: 50%; color: var(--accent);
+  background: var(--paper); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(28, 25, 23, 0.1);
+  animation: gutter-in 120ms ease-out;
+}
+.gutter-add::after { content: ''; position: absolute; left: 100%; top: 0; width: 1.2rem; height: 100%; }
+/* Invisible strip in the left margin: moving the pointer there keeps the block at that height active. */
+.gutter-strip { position: absolute; top: 0; bottom: 0; left: -3.4rem; width: 3.4rem; pointer-events: auto; }
+.image-add {
+  position: absolute; transform: translateX(-100%); pointer-events: auto; display: inline-flex; align-items: center; gap: 0.3rem;
+  padding: 0.35rem 0.65rem; border-radius: 999px; border: 0; cursor: pointer; font-family: var(--font-ui); font-size: 0.8rem; font-weight: 600;
+  background: rgba(28, 25, 23, 0.78); color: #fff; backdrop-filter: blur(4px); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  animation: gutter-in 120ms ease-out;
+}
+.image-add:hover, .image-add:focus-visible { background: var(--accent); }
+.gutter-add:hover, .gutter-add:focus-visible { background: var(--accent); color: #fff; border-color: var(--accent); transform: scale(1.06); }
+.note-pin {
+  right: -2.95rem; min-width: 2rem; height: 1.6rem; padding: 0 0.45rem; border-radius: 0.8rem 0.8rem 0.8rem 0.2rem;
+  background: var(--accent); color: #fff; border: 0; font-size: 0.74rem; font-weight: 600;
+  box-shadow: 0 2px 6px rgba(180, 50, 31, 0.3);
+}
+.note-pin:hover, .note-pin.active { transform: translateY(-1px) scale(1.06); box-shadow: 0 4px 12px rgba(180, 50, 31, 0.38); }
+.note-pin.active { outline: 2px solid var(--paper); box-shadow: 0 0 0 4px var(--accent); }
+.note-pin.unread::after { content: ''; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: #e8a33b; border: 2px solid var(--paper); }
+@keyframes gutter-in { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .gutter-add { animation: none; } .block-hover, .block-focus { transition: none; } }
+/* Narrow screens have no margins: both buttons sit inside the right edge of the block. */
+@media (max-width: 900px) {
+  .reader-doc article .markdown { padding-right: 2.4rem; }
+  .gutter-add { left: auto; right: 0; width: 2rem; height: 2rem; }
+  .gutter-add::after, .gutter-strip { display: none; }
+  .gutter-add.with-pin { right: 2.3rem; }
+  .note-pin { right: 0; top: 0; }
+  .block-bar { right: -0.6rem; }
+}
 ::highlight(inkwell-note) { background-color: var(--mark); }
 ::highlight(inkwell-note-focus) { background-color: var(--mark-strong); }
 .inbox li { align-items: flex-start; }
@@ -812,4 +867,5 @@ details summary:hover { color: var(--ink); }
   h1, h2, h3, h4 { break-after: avoid; }
   pre { white-space: pre-wrap; }
   ::highlight(inkwell-note), ::highlight(inkwell-note-focus) { background: none; }
+  .block-notes { display: none !important; }
 }

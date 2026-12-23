@@ -74,6 +74,8 @@ class NoteListView(ReaderNotesView):
             document=doc, version=version, visibility=visibility, body=v["body"],
             anchor_block=v.get("anchor_block", ""), anchor_quote=v.get("anchor_quote", "").strip(),
             anchor_prefix=v.get("anchor_prefix", ""), anchor_suffix=v.get("anchor_suffix", ""),
+            anchor_kind=v.get("anchor_kind", Note.AnchorKind.TEXT),
+            anchor_src=v.get("anchor_src", "") if v.get("anchor_kind") == Note.AnchorKind.IMAGE else "",
             **services.author_fields(reader),
         )
         if reader.is_team:
@@ -225,7 +227,9 @@ class InboxView(APIView):
             proj = t.document.project
             out.append({
                 "id": t.id, "status": t.status, "visibility": t.visibility, "unread": unread,
-                "body": "" if t.deleted_at else t.body[:300], "quote": t.anchor_quote,
+                "body": "" if t.deleted_at else t.body[:300],
+                "quote": t.anchor_quote or ("Image" if t.anchor_kind == Note.AnchorKind.IMAGE else ""),
+                "anchor_kind": t.anchor_kind if t.is_anchored else None,
                 "author": {"name": t.author_name, "kind": "client" if t.by_client else "team"},
                 "last": {"name": last.author_name, "kind": "client" if last.by_client else "team",
                          "body": last.body[:200], "at": last.created_at},

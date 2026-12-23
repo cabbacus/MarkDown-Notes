@@ -7,6 +7,7 @@ compared with whitespace collapsed.
 
 import re
 
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import Note
@@ -41,15 +42,21 @@ def normalize(text: str) -> str:
 
 
 def rematch_notes(document, new_version) -> dict:
-    """Open inline threads on older versions → new version if their quote is still there, else outdated."""
+    """Open inline threads on older versions → new version if their quote (or image) is still there, else outdated."""
     plain = plain_text(new_version.content)
+    content = new_version.content or ""
     moved, outdated = [], []
     now = timezone.now()
     threads = (Note.objects.filter(document=document, parent__isnull=True, status=Note.Status.OPEN,
                                    deleted_at__isnull=True)
-               .exclude(anchor_quote="").exclude(version=new_version))
+               .filter(~Q(anchor_quote="") | Q(anchor_kind=Note.AnchorKind.IMAGE, anchor_src__gt=""))
+               .exclude(version=new_version))
     for t in threads:
-        if normalize(t.anchor_quote) in plain:
+        if t.anchor_kind == Note.AnchorKind.IMAGE:
+            still_there = t.anchor_src in content
+        else:
+            still_there = normalize(t.anchor_quote) in plain
+        if still_there:
             t.version = new_version
             t.save(update_fields=["version"])
             moved.append(t.pk)
