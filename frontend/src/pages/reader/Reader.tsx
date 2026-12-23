@@ -15,6 +15,7 @@ import { useDebounced } from '../../lib/search'
 import Markdown from '../../components/Markdown'
 import { headingsOf, opensWithTitle } from '../../lib/headings'
 import NotFound from '../NotFound'
+import Icon from '../../components/Icon'
 
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
@@ -45,27 +46,45 @@ function DocLink({ doc, base, active, activeVersion, canEdit, onNavigate }: {
   canEdit: boolean
   onNavigate: () => void
 }) {
+  const [showVersions, setShowVersions] = useState(active && !!activeVersion)
   if (!doc.latest_version) {
     if (!canEdit) return null
     return (
       <li className="tree-doc draft">
-        <Link to={`/app${base}/${doc.slug}/edit`} onClick={onNavigate}>{doc.title}</Link> <span className="badge">draft</span>
+        <Link to={`/app${base}/${doc.slug}/edit`} onClick={onNavigate}>
+          <Icon name="write" size={15} /><span className="tree-title">{doc.title}</span><span className="badge">draft</span>
+        </Link>
       </li>
     )
   }
+  const hasHistory = doc.versions.length > 1
+  const expanded = hasHistory && (showVersions || (active && !!activeVersion))
   return (
     <li className={`tree-doc ${active ? 'open' : ''}`}>
-      <NavLink end to={`${base}/${doc.slug}`} className={active && !activeVersion ? 'active' : ''} onClick={onNavigate}>
-        {doc.title}
-        {doc.open_notes > 0 && <span className="count" title={`${doc.open_notes} open notes`}>{doc.open_notes}</span>}
-      </NavLink>
-      {active && doc.versions.length > 1 && (
+      <div className="tree-row">
+        <NavLink end to={`${base}/${doc.slug}`} className={active && !activeVersion ? 'active' : active ? 'active-doc' : ''}
+          onClick={onNavigate} title={doc.title}>
+          <Icon name="file" size={15} />
+          <span className="tree-title">{doc.title}</span>
+          {doc.open_notes > 0 && <span className="count" title={`${doc.open_notes} open notes`}>{doc.open_notes}</span>}
+        </NavLink>
+        {hasHistory && (
+          <button type="button" className={`tree-expand ${expanded ? 'expanded' : ''}`} aria-expanded={expanded}
+            aria-label={`${expanded ? 'Hide' : 'Show'} versions of ${doc.title}`} title={`${doc.versions.length} versions`}
+            onClick={() => setShowVersions(!expanded)}>
+            <span className="tree-ver">{doc.latest_version}</span>
+            <Icon name="chevron" size={14} />
+          </button>
+        )}
+      </div>
+      {expanded && (
         <ul className="tree-versions">
           {doc.versions.map((v, i) => (
             <li key={v.label}>
               <Link to={i === 0 ? `${base}/${doc.slug}` : `${base}/${doc.slug}/${v.label}`} onClick={onNavigate}
-                className={(activeVersion ?? doc.latest_version) === v.label ? 'active' : ''}>
-                {v.label}{i === 0 && ' (latest)'}
+                className={active && (activeVersion ?? doc.latest_version) === v.label ? 'active' : ''}>
+                <span>{v.label}{i === 0 && <span className="muted"> · latest</span>}</span>
+                <span className="muted">{date(v.created_at)}</span>
               </Link>
             </li>
           ))}
@@ -75,62 +94,154 @@ function DocLink({ doc, base, active, activeVersion, canEdit, onNavigate }: {
   )
 }
 
-function Sidebar({ tree, docSlug, version, open, onNavigate }: {
+const SECTIONS_KEY = 'inkwell.reader.closedSections'
+function readClosed(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(SECTIONS_KEY) || '[]')
+  } catch {
+    return []
+  }
+}
+
+function Sidebar({ tree, docSlug, version, open, onNavigate, onCollapse }: {
   tree: ReaderTree
   docSlug?: string
   version?: string
   open: boolean
   onNavigate: () => void
+  onCollapse: () => void
 }) {
   const base = `/${tree.client.slug}/${tree.project.slug}`
   const list = (docs: TreeDoc[]) => docs.map((d) => (
     <DocLink key={d.slug} doc={d} base={base} active={d.slug === docSlug} activeVersion={d.slug === docSlug ? version : undefined}
       canEdit={tree.can_edit} onNavigate={onNavigate} />
   ))
-  const visible = (docs: TreeDoc[]) => docs.some((d) => d.latest_version || tree.can_edit)
+  const shown = (docs: TreeDoc[]) => docs.filter((d) => d.latest_version || tree.can_edit)
   const [q, setQ] = useState('')
   const query = useDebounced(q)
   const searching = q.trim().length >= 2
   const results = useSearch(searching ? query : '', tree.client.slug, tree.project.slug)
+  const [closed, setClosed] = useState<string[]>(readClosed)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const total = shown([...tree.sections.flatMap((x) => x.documents), ...tree.documents]).length
+
+  // "/" focuses the project search, like most docs sites.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || t.closest('input, textarea, [contenteditable="true"]')) return
+      e.preventDefault()
+      searchRef.current?.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  function toggle(key: string) {
+    const next = closed.includes(key) ? closed.filter((k) => k !== key) : [...closed, key]
+    setClosed(next)
+    try {
+      localStorage.setItem(SECTIONS_KEY, JSON.stringify(next))
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  function section(key: string, name: string | null, docs: TreeDoc[]) {
+    const visible = shown(docs)
+    if (!visible.length) return null
+    const holdsCurrent = docs.some((d) => d.slug === docSlug)
+    const isOpen = !name || holdsCurrent || !closed.includes(key)
+    return (
+      <div key={key} className="tree-section">
+        {name && (
+          <button type="button" className={`tree-section-name ${isOpen ? 'open' : ''}`} aria-expanded={isOpen}
+            onClick={() => toggle(key)}>
+            <Icon name="chevron" size={13} />
+            <span>{name}</span>
+            <span className="tree-count">{visible.length}</span>
+          </button>
+        )}
+        {isOpen && <ul>{list(docs)}</ul>}
+      </div>
+    )
+  }
+
   return (
     <nav className={`reader-side ${open ? 'open' : ''}`} aria-label="Documents">
       <div className="side-project">
-        <span className="muted small">{tree.client.name}</span>
-        <Link className="plain" to={base} onClick={onNavigate}><strong>{tree.project.name}</strong></Link>
+        <span className="client-mark" aria-hidden="true">{tree.client.name.slice(0, 1).toUpperCase()}</span>
+        <span className="side-project-text">
+          <span className="muted small">{tree.client.name}</span>
+          <Link className="plain" to={base} onClick={onNavigate}><strong>{tree.project.name}</strong></Link>
+          <span className="muted side-meta">{total} document{total === 1 ? '' : 's'}</span>
+        </span>
+        <button type="button" className="icon-btn side-collapse" onClick={onCollapse} aria-label="Hide sidebar" title="Hide sidebar">
+          <Icon name="panel" size={17} />
+        </button>
       </div>
-      <input type="search" className="search-input side-search" placeholder="Search this project…" value={q}
-        aria-label="Search this project" onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => e.key === 'Escape' && setQ('')} />
+      <div className="side-search-wrap">
+        <Icon name="search" size={15} />
+        <input ref={searchRef} type="search" className="side-search" placeholder="Search this project" value={q}
+          aria-label="Search this project" onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); e.currentTarget.blur() } }} />
+        {!q && <kbd title="Press / to search">/</kbd>}
+      </div>
       {searching ? (
         <SearchResults results={results.data?.results} loading={results.isFetching} canEdit={tree.can_edit}
           onNavigate={() => { setQ(''); onNavigate() }} />
-      ) : <>
-      {tree.sections.filter((s) => visible(s.documents)).map((s) => (
-        <div key={s.id} className="tree-section">
-          <div className="tree-section-name">{s.name}</div>
-          <ul>{list(s.documents)}</ul>
-        </div>
-      ))}
-      {visible(tree.documents) && (
-        <div className="tree-section">
-          {tree.sections.length > 0 && <div className="tree-section-name">Other</div>}
-          <ul>{list(tree.documents)}</ul>
+      ) : (
+        <div className="tree">
+          {tree.sections.map((x) => section(`${base}#${x.id}`, x.name, x.documents))}
+          {section(`${base}#other`, tree.sections.some((x) => shown(x.documents).length) ? 'Other' : null, tree.documents)}
         </div>
       )}
-      </>}
     </nav>
   )
 }
 
 function Toc({ content }: { content: string }) {
   const items = useMemo(() => headingsOf(content).filter((h) => h.depth > 1), [content])
+  const [current, setCurrent] = useState<string>()
+
+  // Highlight the section being read: the last heading above the top fifth of the screen.
+  useEffect(() => {
+    if (items.length < 2) return
+    let frame = 0
+    function update() {
+      frame = 0
+      const line = window.innerHeight * 0.2
+      let id = items[0].id
+      for (const h of items) {
+        const el = document.getElementById(h.id)
+        if (el && el.getBoundingClientRect().top <= line) id = h.id
+      }
+      setCurrent(id)
+    }
+    function onScroll() {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+      cancelAnimationFrame(frame)
+    }
+  }, [items])
+
   if (items.length < 2) return null
   return (
     <aside className="reader-toc" aria-label="On this page">
       <div className="toc-title">On this page</div>
       <ul>
         {items.map((h, i) => (
-          <li key={i} className={`depth-${h.depth}`}><a href={`#${h.id}`}>{h.text}</a></li>
+          <li key={i} className={`depth-${h.depth}`}>
+            <a href={`#${h.id}`} className={current === h.id ? 'current' : ''} aria-current={current === h.id ? 'location' : undefined}>
+              {h.text}
+            </a>
+          </li>
         ))}
       </ul>
     </aside>
@@ -451,12 +562,54 @@ function LeftPage() {
   )
 }
 
+/** 0..1: how far the page has been scrolled. */
+function useReadingProgress() {
+  const [p, setP] = useState(0)
+  useEffect(() => {
+    let frame = 0
+    function update() {
+      frame = 0
+      const max = document.documentElement.scrollHeight - window.innerHeight
+      setP(max > 0 ? Math.min(1, window.scrollY / max) : 0)
+    }
+    function onScroll() {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+      cancelAnimationFrame(frame)
+    }
+  }, [])
+  return p
+}
+
 export default function Reader() {
   const { clientSlug = '', projectSlug, docSlug, version, range } = useParams()
   const qc = useQueryClient()
   const { data: me } = useMe()
   const [sideOpen, setSideOpen] = useState(false)
+  const [sideHidden, setSideHidden] = useState(() => {
+    try {
+      return localStorage.getItem('inkwell.reader.sideHidden') === '1'
+    } catch {
+      return false
+    }
+  })
   const [left, setLeft] = useState(false)
+  const progress = useReadingProgress()
+
+  function setHidden(v: boolean) {
+    setSideHidden(v)
+    try {
+      localStorage.setItem('inkwell.reader.sideHidden', v ? '1' : '0')
+    } catch {
+      /* storage unavailable */
+    }
+  }
   const { data: tree, error, isLoading } = useReaderTree(clientSlug, projectSlug ?? '')
   const status = error instanceof ApiError ? error.status : 0
   const redirect = useRedirectOn404(status === 404 && !!projectSlug)
@@ -471,9 +624,18 @@ export default function Reader() {
   const isPublic = tree.viewer.kind === 'public'
 
   return (
-    <div className="reader">
+    <div className={`reader${sideHidden ? ' side-hidden' : ''}`}>
       <header className="reader-bar">
-        <button className="btn btn-small side-toggle" aria-expanded={sideOpen} onClick={() => setSideOpen(!sideOpen)}>☰ Menu</button>
+        <div className="read-progress" style={{ transform: `scaleX(${docSlug ? progress : 0})` }} aria-hidden="true" />
+        <button type="button" className="icon-btn side-toggle" aria-expanded={sideOpen} aria-label="Documents menu"
+          onClick={() => setSideOpen(!sideOpen)}>
+          <Icon name={sideOpen ? 'x' : 'menu'} size={20} />
+        </button>
+        {sideHidden && (
+          <button type="button" className="icon-btn side-show" onClick={() => setHidden(false)} aria-label="Show sidebar" title="Show sidebar">
+            <Icon name="panel" size={18} />
+          </button>
+        )}
         <Link to={client || isPublic ? `/${tree.client.slug}/${tree.project.slug}` : '/app'} className="brand">Inkwell</Link>
         <span className="crumbs">
           <span>{tree.client.name}</span><span className="sep">/</span><span>{tree.project.name}</span>
@@ -492,7 +654,8 @@ export default function Reader() {
         {tree.can_edit && <Link className="btn btn-small" to={`/app/${tree.client.slug}/${tree.project.slug}`}>Project</Link>}
       </header>
       <div className="reader-body">
-        <Sidebar tree={tree} docSlug={docSlug} version={version} open={sideOpen} onNavigate={() => setSideOpen(false)} />
+        <Sidebar tree={tree} docSlug={docSlug} version={version} open={sideOpen} onNavigate={() => setSideOpen(false)}
+          onCollapse={() => setHidden(true)} />
         <main className="reader-main">
           {docSlug
             ? range
