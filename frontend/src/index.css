@@ -925,6 +925,17 @@ details summary:hover { color: var(--ink); }
 }
 
 /* Save as PDF: the document only, on white, at full width. */
+.pdf-menu { position: relative; display: inline-flex; }
+.pdf-menu-list {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 25; min-width: 12rem; display: flex; flex-direction: column; padding: 0.3rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(28, 25, 23, 0.14);
+}
+.pdf-menu-list button {
+  text-align: left; font: inherit; font-family: var(--font-ui); font-size: 0.85rem; padding: 0.5rem 0.65rem; border: 0; border-radius: 5px;
+  background: none; color: var(--ink-2); cursor: pointer;
+}
+.pdf-menu-list button:hover, .pdf-menu-list button:focus-visible { background: var(--hover); color: var(--ink); }
+.print-notes { display: none; }
 @media print {
   @page { margin: 18mm 16mm; }
   body, .reader, .reader-main { background: #fff !important; }
@@ -936,6 +947,16 @@ details summary:hover { color: var(--ink); }
   .markdown { font-size: 11.5pt; color: #000; }
   a { color: inherit; }
   pre, blockquote, table, img, tr { break-inside: avoid; }
+  body.print-with-notes .print-notes { display: block; break-before: page; font-size: 10.5pt; color: #000; }
+  .print-notes h2 { font-family: var(--font-doc); font-size: 18pt; margin: 0 0 8pt; }
+  .print-notes h3 { font-family: var(--font-doc); font-size: 12.5pt; margin: 14pt 0 6pt; padding-bottom: 3pt; border-bottom: 1px solid #ccc; }
+  .print-note { break-inside: avoid; margin: 0 0 9pt; padding-left: 8pt; border-left: 2px solid #b4321f; }
+  .print-note-head { font-family: var(--font-ui); font-size: 9pt; color: #444; }
+  .print-note-quote { font-style: italic; color: #444; margin: 2pt 0; }
+  .print-note-image { display: flex; align-items: center; gap: 6pt; font-style: normal; }
+  .print-note-image img { width: 60pt; height: 40pt; object-fit: cover; border: 1px solid #ccc; }
+  .print-note p { margin: 2pt 0; white-space: pre-wrap; }
+  .print-note-reply { padding-left: 8pt; color: #333; }
   h1, h2, h3, h4 { break-after: avoid; }
   pre { white-space: pre-wrap; }
   ::highlight(inkwell-note), ::highlight(inkwell-note-focus), ::highlight(inkwell-search), ::highlight(inkwell-search-current) { background: none; }
