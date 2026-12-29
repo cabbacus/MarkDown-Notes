@@ -606,7 +606,7 @@ function Editor({ client, project, initial }: { client: string; project: string;
             )}
             {side === 'notes' && (
               <NotesPanel client={client} project={project} doc={meta.slug} latest={meta.latest_version} team
-                onQuoteClick={jumpToNote} onClose={() => setSide(null)} />
+                onQuoteClick={jumpToNote} onClose={() => setSide(null)} content={content} />
             )}
             {side === 'history' && (
               <HistoryPanel client={client} project={project} meta={meta} draft={content} onRestore={doRestore} />

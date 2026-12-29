@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { formErrors } from '../api/client'
 import { useNoteMutations, useNotes, type Anchor, type NoteMessage, type NoteStatus, type Thread, type Visibility } from '../api/notes'
+import { allHeadings } from '../lib/headings'
 import { ago } from '../lib/time'
 import ConfirmButton from './ConfirmButton'
+
+const GENERAL = '__general' // section filter value for notes not tied to a spot in the document
+const NO_SECTION = '__top'    // tied to a spot above the first heading
 
 const STATUS: Record<NoteStatus, string> = { open: 'Open', resolved: 'Resolved', wont_fix: "Won't fix", outdated: 'Outdated' }
 
@@ -184,7 +188,7 @@ function ThreadCard({ t, ctx, team, version, latest, focused, onQuoteClick }: {
   )
 }
 
-export default function NotesPanel({ client, project, doc, version, latest, team, pendingAnchor, onClearAnchor, focusId, onQuoteClick, onClose, onThreads }: {
+export default function NotesPanel({ client, project, doc, version, latest, team, pendingAnchor, onClearAnchor, focusId, onQuoteClick, onClose, onThreads, content }: {
   client: string
   project: string
   doc: string
@@ -197,11 +201,13 @@ export default function NotesPanel({ client, project, doc, version, latest, team
   onQuoteClick?: (t: Thread) => void
   onClose?: () => void
   onThreads?: (threads: Thread[]) => void
+  content?: string // the Markdown shown next to the panel: names the sections in the section filter
 }) {
   const ctx = { client, project, doc }
   const { data: threads = [], isLoading } = useNotes(client, project, doc)
   const mut = useNoteMutations(client, project, doc)
   const [filter, setFilter] = useState<'open' | 'all'>('open')
+  const [section, setSection] = useState('') // '' = every section
   const marked = useRef(new Set<number>())
 
   useEffect(() => { onThreads?.(threads) }, [threads, onThreads])
@@ -217,10 +223,35 @@ export default function NotesPanel({ client, project, doc, version, latest, team
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threads, team])
 
+  const byStatus = useMemo(
+    () => (filter === 'open' ? threads.filter((t) => t.status === 'open' || t.id === focusId) : threads),
+    [threads, filter, focusId],
+  )
+  const sectionOf = (t: Thread) => (!t.anchor ? GENERAL : t.anchor.block || NO_SECTION)
+
+  // Sections that have notes (under the status filter), in document order, then removed ones.
+  const sections = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const t of byStatus) counts.set(sectionOf(t), (counts.get(sectionOf(t)) ?? 0) + 1)
+    const headings = content ? allHeadings(content) : []
+    const named = headings.filter((h) => counts.has(h.id)).map((h) => ({ id: h.id, label: h.text, count: counts.get(h.id)! }))
+    const known = new Set(headings.map((h) => h.id))
+    const rest = [...counts].filter(([id]) => !known.has(id) && id !== GENERAL && id !== NO_SECTION)
+      .map(([id, count]) => ({ id, label: `${id.replace(/-/g, ' ')} (removed)`, count }))
+    const top = counts.get(NO_SECTION) ? [{ id: NO_SECTION, label: 'Before the first heading', count: counts.get(NO_SECTION)! }] : []
+    const general = counts.get(GENERAL) ? [{ id: GENERAL, label: 'General notes', count: counts.get(GENERAL)! }] : []
+    return [...top, ...named, ...rest, ...general]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [byStatus, content])
+  // A focused note (from a pin or a link) always shows, so drop a section filter that would hide it.
+  const focused = focusId ? threads.find((t) => t.id === focusId) : undefined
+  const activeSection = section && sections.some((x) => x.id === section) && !(focused && sectionOf(focused) !== section) ? section : ''
+
   const shown = useMemo(() => {
-    const list = filter === 'open' ? threads.filter((t) => t.status === 'open' || t.id === focusId) : threads
+    const list = activeSection ? byStatus.filter((t) => sectionOf(t) === activeSection) : byStatus
     return [...list].sort((a, b) => b.last_activity_at.localeCompare(a.last_activity_at))
-  }, [threads, filter, focusId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [byStatus, activeSection])
   const openCount = threads.filter((t) => t.status === 'open').length
 
   return (
@@ -234,6 +265,15 @@ export default function NotesPanel({ client, project, doc, version, latest, team
         <span className="spacer" />
         {onClose && <button className="btn btn-small" onClick={onClose} aria-label="Close notes">✕</button>}
       </div>
+      {sections.length > 1 && (
+        <div className="notes-section-filter">
+          <select aria-label="Show notes on" value={activeSection} onChange={(e) => setSection(e.target.value)}>
+            <option value="">All sections ({byStatus.length})</option>
+            {sections.map((x) => <option key={x.id} value={x.id}>{x.label} ({x.count})</option>)}
+          </select>
+          {activeSection && <button className="btn-link small" onClick={() => setSection('')}>Show all</button>}
+        </div>
+      )}
 
       {pendingAnchor && (
         <div className="pending-quote">
@@ -257,7 +297,7 @@ export default function NotesPanel({ client, project, doc, version, latest, team
       />
 
       {isLoading ? <p className="muted">Loading…</p> : shown.length === 0 ? (
-        <p className="muted small">{threads.length ? 'No open notes.' : 'No notes yet.'}</p>
+        <p className="muted small">{threads.length ? (activeSection ? 'No notes on this section.' : 'No open notes.') : 'No notes yet.'}</p>
       ) : (
         <div className="threads">
           {shown.map((t) => (
