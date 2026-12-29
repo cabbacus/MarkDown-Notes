@@ -114,3 +114,29 @@ def test_client_reply_email_and_daily_summary_name_the_section(cara, admin_clien
     get_handler("notes.daily_summary")({"due": (timezone.now() + timedelta(minutes=1)).isoformat()})
     s = mail.outbox[0]
     assert s.to == [member.email] and "Section: 1. Goals" in s.body and "1. Goals</strong>" in s.alternatives[0][0]
+
+
+# ------------------------------------------------------------ CSV export
+
+def test_team_exports_notes_as_csv(cara, admin_client):
+    import csv, io
+    t = post(cara, NOTES, {"body": "=HYPERLINK(\"x\")", "anchor_kind": "block", "anchor_block": "1-goals",
+                           "anchor_quote": "Users sign in with email and a code."}).json()
+    post(admin_client, f"{NOTES}/{t['id']}/replies", {"body": "Yes, both.", "visibility": "client"})
+    post(admin_client, NOTES, {"body": "Team aside", "visibility": "internal"})
+    post(cara, NOTES, {"body": "Arrow?", "anchor_kind": "image", "anchor_src": IMG, "anchor_block": "intro-1"})
+    r = admin_client.get(f"{NOTES}/export")
+    assert r.status_code == 200 and r["Content-Type"].startswith("text/csv")
+    assert r["Content-Disposition"].startswith('attachment; filename="login-notes-')
+    text = r.content.decode("utf-8-sig")
+    rows = list(csv.DictReader(io.StringIO(text)))
+    assert [x["Note text"] for x in rows] == ["'=HYPERLINK(\"x\")", "Team aside", "Arrow?"]  # formula defused
+    first, aside, image = rows
+    assert first["Section"] == "1. Goals" and first["On"] == "Section" and first["From"] == "Client"
+    assert first["Replies"].endswith(": Yes, both.") and first["Link"].endswith(f"?note={t['id']}")
+    assert aside["Who can see"] == "Team only" and aside["On"] == "General"
+    assert image["On"] == "Image" and image["Quote or image"] == IMG and image["Section"] == "Intro"
+
+
+def test_clients_cannot_export(cara):
+    assert cara.get(f"{NOTES}/export").status_code == 403
