@@ -1,4 +1,6 @@
 from django.db import transaction
+from django.db.models import F, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
@@ -157,7 +159,10 @@ def _safe_next(share: ClientShare, nxt) -> str | None:
 
 
 def _opened(request, share: ClientShare, verified: bool) -> Response:
-    ClientShare.objects.filter(pk=share.pk).update(last_opened_at=timezone.now(), open_count=share.open_count + 1)
+    now = timezone.now()
+    ClientShare.objects.filter(pk=share.pk).update(
+        first_opened_at=Coalesce("first_opened_at", Value(now)), last_opened_at=now, last_seen_at=now,
+        open_count=F("open_count") + 1)
     resp = Response({"redirect": _safe_next(share, request.data.get("next")) or _landing(share)})
     access.add_to_cookie(request, resp, share, verified)
     return resp

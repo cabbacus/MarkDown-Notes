@@ -7,6 +7,7 @@ import ConfirmButton from '../../components/ConfirmButton'
 import { Alert } from '../../components/form'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const EXPIRY = [7, 14, 30, 60, 90, 180, 365]
 
 function ShareForm({ project, onDone }: { project: Project; onDone: (s: Share) => void }) {
@@ -124,6 +125,20 @@ function CopyLink({ project, share }: { project: Project; share: Share }) {
   )
 }
 
+/** When the client first opened the link, how often, and when they last read anything. */
+function Opened({ share }: { share: Share }) {
+  if (!share.open_count) return <span className="share-opened not-yet small">Not opened yet</span>
+  const first = share.first_opened_at ?? share.last_opened_at
+  const seen = share.last_seen_at ?? share.last_opened_at
+  return (
+    <span className="share-opened small">
+      {first && <>Opened <time dateTime={first} title={when(first)}>{day(first)}</time></>}
+      {share.open_count > 1 && <> · link used {share.open_count}×</>}
+      {seen && seen !== first && <> · last read <time dateTime={seen} title={when(seen)}>{when(seen)}</time></>}
+    </span>
+  )
+}
+
 function ShareRow({ project, share }: { project: Project; share: Share }) {
   const m = useShareMutations(project.client_slug, project.slug)
   const active = share.status === 'active'
@@ -139,9 +154,9 @@ function ShareRow({ project, share }: { project: Project; share: Share }) {
         </span>
         <span className="muted small">
           {active ? `Until ${day(share.expires_at)}` : share.revoked_at ? `Turned off ${day(share.revoked_at)}` : `Expired ${day(share.expires_at)}`}
-          {' · '}{share.last_opened_at ? `opened ${share.open_count}× (last ${day(share.last_opened_at)})` : 'not opened yet'}
           {share.sent_at && ` · emailed ${day(share.sent_at)}`}
         </span>
+        <Opened share={share} />
       </span>
       <span className="row">
         {active && <CopyLink project={project} share={share} />}
@@ -167,6 +182,7 @@ export default function ProjectShares({ project }: { project: Project }) {
   const [created, setCreated] = useState<Share>()
   const active = shares.filter((s) => s.status === 'active')
   const old = shares.filter((s) => s.status !== 'active')
+  const opened = active.filter((s) => s.open_count > 0).length
 
   return (
     <div className="card">
@@ -190,6 +206,11 @@ export default function ProjectShares({ project }: { project: Project }) {
         <p className="muted empty">Not shared with anyone yet.</p>
       ) : (
         <>
+          {active.length > 0 && (
+            <p className="share-summary small" aria-live="polite">
+              <strong>{opened} of {active.length}</strong> active {active.length === 1 ? 'link' : 'links'} opened
+            </p>
+          )}
           <ol className="list">{active.map((s) => <ShareRow key={s.id} project={project} share={s} />)}</ol>
           {old.length > 0 && (
             <details className="small">
