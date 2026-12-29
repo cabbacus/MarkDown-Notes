@@ -455,7 +455,7 @@ function DocumentView({ client, project, docSlug, version, versions }: {
         <Toc content={data.content} />
       ) : notesOpen ? (
         <NotesPanel client={client} project={project} doc={docSlug} version={data.label} latest={data.document.latest_version}
-          team={team} pendingAnchor={pending} onClearAnchor={() => setPending(null)} focusId={focusId}
+          team={team} pendingAnchor={pending} onClearAnchor={() => setPending(null)} focusId={focusId} content={data.content}
           onQuoteClick={showInDocument} onClose={closeNotes} onThreads={onThreads} />
       ) : (
         <>
