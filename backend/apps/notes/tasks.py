@@ -8,6 +8,7 @@ from apps.accounts.models import User
 from apps.core.email import send_templated_email
 from apps.jobs.registry import job, recurring
 
+from .anchors import anchor_context
 from .models import Note
 
 
@@ -35,7 +36,7 @@ def daily_summary(payload):
     since = until - timedelta(days=1)
     notes = list(Note.objects.filter(author_share__isnull=False, deleted_at__isnull=True,
                                      created_at__gte=since, created_at__lt=until)
-                 .select_related("document__project__client", "parent", "version").order_by("created_at"))
+                 .select_related("document__project__client", "parent__version", "version").order_by("created_at"))
     if not notes:
         return
     per_user: dict[int, dict] = {}
@@ -52,7 +53,7 @@ def daily_summary(payload):
                 "name": project.name, "client": project.client.name,
                 "notes": [{"author": n.author_name, "body": n.body, "document": n.document.title,
                            "version": n.version.label, "is_reply": n.parent_id is not None,
-                           "quote": (n.parent or n).anchor_quote,
+                           **anchor_context(n.parent or n),
                            "link": f"{settings.SITE_URL}/{n.document.path}?note={(n.parent or n).pk}"}
                           for n in project_notes],
             })
@@ -66,7 +67,7 @@ def daily_summary(payload):
 
 @job("notes.notify")
 def notify(payload):
-    note = (Note.objects.select_related("document__project__client", "parent", "author_share", "version")
+    note = (Note.objects.select_related("document__project__client", "parent__version", "author_share", "version")
             .filter(pk=payload["note_id"], deleted_at__isnull=True).first())
     if note is None:
         return
@@ -75,16 +76,17 @@ def notify(payload):
     project = doc.project
     ctx = {
         "author": note.author_name, "body": note.body, "document": doc.title, "version": note.version.label,
-        "project": project.name, "client": project.client.name, "quote": thread.anchor_quote,
-        "is_reply": note.parent_id is not None,
+        "project": project.name, "client": project.client.name,
+        "is_reply": note.parent_id is not None, **anchor_context(thread),
     }
+    where = f" · {ctx['section']}" if ctx["section"] else ""
 
     if note.by_client:
         # Client wrote → tell the project's editors.
         to = _editor_emails(project)
         if to:
             send_templated_email(to, f"{note.author_name} {'replied' if ctx['is_reply'] else 'added a note'} on "
-                                     f"{doc.title}", "note_team",
+                                     f"{doc.title}{where}", "note_team",
                                  {**ctx, "link": f"{settings.SITE_URL}/{doc.path}?note={thread.pk}"})
         return
 
@@ -92,5 +94,5 @@ def notify(payload):
     share = thread.author_share
     if note.parent_id and note.visibility == Note.Visibility.CLIENT and share and share.is_active:
         next_path = f"/{doc.path}?note={thread.pk}"
-        send_templated_email(share.email, f"New reply on {doc.title}", "note_client",
+        send_templated_email(share.email, f"New reply on {doc.title}{where}", "note_client",
                              {**ctx, "link": f"{share.link}?{urlencode({'next': next_path})}"})

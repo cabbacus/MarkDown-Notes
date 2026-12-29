@@ -2,9 +2,8 @@
 {% for p in projects %}
 == {{ p.name }} ({{ p.client }}) ==
 {% for n in p.notes %}
-{{ n.author }} {% if n.is_reply %}replied on{% else %}added a note on{% endif %} {{ n.document }} {{ n.version }}{% if n.quote %}
-"{{ n.quote }}"{% endif %}
-{{ n.body|truncatechars:600 }}
+{{ n.author }} {% if n.is_reply %}replied on{% else %}added a note on{% endif %} {{ n.document }} {{ n.version }}
+{% include "emails/_note_anchor.txt" with anchor_kind=n.anchor_kind section=n.section quote=n.quote image_src=n.image_src %}{{ n.body|truncatechars:600 }}
 {{ n.link }}
 {% endfor %}{% endfor %}
 Change how often you get these: {{ settings_link }}

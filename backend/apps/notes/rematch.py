@@ -37,6 +37,16 @@ def plain_text(markdown: str) -> str:
     return _WS.sub(" ", text).strip()
 
 
+def inline_text(markdown: str) -> str:
+    """Like plain_text for one line of inline Markdown (a heading's text): line-level rules such as
+    list markers are skipped, so "1. Goals" stays "1. Goals"."""
+    text = markdown or ""
+    for rx, rep in _RULES:
+        if not rx.flags & re.M:
+            text = rx.sub(rep, text)
+    return _WS.sub(" ", text).strip()
+
+
 def normalize(text: str) -> str:
     return _WS.sub(" ", text or "").strip()
 

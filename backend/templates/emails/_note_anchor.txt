@@ -1,0 +1,4 @@
+{% autoescape off %}{% if section %}Section: {{ section }}
+{% endif %}{% if anchor_kind == "image" %}Image: {{ quote|default:image_src|default:"(no caption)" }}
+{% elif quote %}{% if anchor_kind == "text" %}"{{ quote }}"{% else %}{{ quote|truncatechars:200 }}{% endif %}
+{% endif %}{% endautoescape %}

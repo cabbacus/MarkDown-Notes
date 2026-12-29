@@ -1,7 +1,6 @@
 {% autoescape off %}{{ author }} (client) {% if is_reply %}replied on{% else %}added a note on{% endif %} {{ document }} {{ version }} · {{ project }} ({{ client }})
-{% if quote %}
-"{{ quote }}"
-{% endif %}
+
+{% include "emails/_note_anchor.txt" %}
 {{ body }}
 
 Open the note: {{ link }}
