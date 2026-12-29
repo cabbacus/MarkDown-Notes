@@ -14,6 +14,7 @@ from apps.jobs.registry import enqueue
 from apps.shares.access import can_edit, reader_for
 
 from . import services
+from .anchors import anchor_context
 from .models import Note, NoteRead
 from .serializers import NoteCreateSerializer, NoteUpdateSerializer, ReadSerializer, ReplySerializer
 from .visibility import can_see_thread, visible_replies
@@ -215,10 +216,12 @@ class InboxView(APIView):
             qs = qs.filter(Q(author_share__isnull=False) | Q(replies__author_share__isnull=False)).distinct()
         threads = list(qs[:300])
         reads = services.read_times(user, [t.id for t in threads])
+        titles: dict[int, dict[str, str]] = {}  # parsed headings, shared by threads on the same version
         out = []
         for t in threads:
             if t.deleted_at and all(r.deleted_at for r in t.replies.all()):
                 continue
+            where = anchor_context(t, titles)
             unread = services.is_unread(t, user, reads.get(t.id))
             if p.get("unread") and not unread:
                 continue
@@ -230,6 +233,7 @@ class InboxView(APIView):
                 "body": "" if t.deleted_at else t.body[:300],
                 "quote": t.anchor_quote or ("Image" if t.anchor_kind == Note.AnchorKind.IMAGE else ""),
                 "anchor_kind": t.anchor_kind if t.is_anchored else None,
+                "section": where["section"], "image": where["image_src"],
                 "author": {"name": t.author_name, "kind": "client" if t.by_client else "team"},
                 "last": {"name": last.author_name, "kind": "client" if last.by_client else "team",
                          "body": last.body[:200], "at": last.created_at},

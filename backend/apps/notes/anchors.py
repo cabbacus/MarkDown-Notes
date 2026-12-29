@@ -28,10 +28,19 @@ def section_titles(markdown: str) -> dict[str, str]:
     return titles
 
 
-def anchor_context(thread: Note) -> dict:
-    """Template context describing what a thread points at (empty values for a general note)."""
+def anchor_context(thread: Note, titles: dict[int, dict[str, str]] | None = None) -> dict:
+    """What a thread points at (empty values for a general note). Pass `titles` to reuse parsed
+    headings across many threads of the same versions (version id → heading id → text)."""
     kind = thread.anchor_kind if thread.is_anchored else ""
-    section = section_titles(thread.version.content).get(thread.anchor_block, "") if thread.anchor_block else ""
+    section = ""
+    if thread.anchor_block:
+        if titles is None:
+            headings = section_titles(thread.version.content)
+        else:
+            if thread.version_id not in titles:
+                titles[thread.version_id] = section_titles(thread.version.content)
+            headings = titles[thread.version_id]
+        section = headings.get(thread.anchor_block, "")
     quote = thread.anchor_quote
     if kind == Note.AnchorKind.BLOCK and quote == section:
         quote = ""  # a note on the heading itself: the section name says it all
