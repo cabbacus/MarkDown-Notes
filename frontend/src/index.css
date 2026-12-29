@@ -298,6 +298,23 @@ a.list-main:hover strong { color: var(--accent); }
 .markdown p, .markdown ul, .markdown ol { margin: 0 0 1em; }
 .markdown li + li { margin-top: 0.2em; }
 .markdown h1, .markdown h2, .markdown h3, .markdown h4 { font-family: var(--font-doc); color: var(--ink); font-weight: 600; margin: 1.7em 0 0.5em; line-height: 1.25; letter-spacing: -0.01em; scroll-margin-top: 4.5rem; }
+.section-link {
+  display: inline-flex; align-items: center; justify-content: center; position: relative; vertical-align: middle;
+  width: 1.7rem; height: 1.7rem; margin-left: 0.4rem; padding: 0; border: 0; border-radius: 6px; cursor: pointer;
+  background: none; color: var(--subtle); opacity: 0; transition: opacity var(--ease), background var(--ease), color var(--ease);
+}
+.markdown :is(h1, h2, h3, h4, h5, h6):hover .section-link, .section-link:focus-visible, .section-link.copied { opacity: 1; }
+.section-link:hover, .section-link:focus-visible { background: var(--accent-soft); color: var(--accent); }
+.section-link.copied { color: var(--good); }
+.section-link-tip {
+  position: absolute; left: 100%; margin-left: 0.35rem; padding: 0.15rem 0.45rem; border-radius: 4px; white-space: nowrap;
+  font-family: var(--font-ui); font-size: 0.72rem; font-weight: 600; letter-spacing: 0; color: #fff; background: var(--good);
+}
+@media (hover: none) { .section-link { opacity: 0.55; } }
+.markdown .section-target { animation: section-flash 2.4s ease-out; border-radius: 4px; }
+@keyframes section-flash { 0%, 30% { background: var(--mark); box-shadow: 0 0 0 0.35rem var(--mark); } 100% { background: transparent; box-shadow: 0 0 0 0.35rem transparent; } }
+@media (prefers-reduced-motion: reduce) { .markdown .section-target { animation: none; background: var(--mark); } }
+@media print { .section-link { display: none !important; } }
 .markdown h1 { font-size: 2rem; }
 .markdown h2 { font-size: 1.55rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--line); }
 .markdown h3 { font-size: 1.25rem; }

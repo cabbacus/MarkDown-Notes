@@ -1,1 +1,0 @@
-export{g as javascript}from"./DocumentEditor-8PZqImzf.js";

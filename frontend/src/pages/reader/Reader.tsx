@@ -303,6 +303,18 @@ function DocumentView({ client, project, docSlug, version, versions }: {
     paintHighlights('inkwell-note-focus', f ? [f] : [])
   }, [threads, data, focusId])
 
+  // A link to a section (…/doc#heading-id): scroll to it once the document has rendered.
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1))
+    if (!data || !id) return
+    const el = bodyRef.current?.querySelector(`[id="${CSS.escape(id)}"]`)
+    if (!el) return
+    el.scrollIntoView({ block: 'start' })
+    el.classList.add('section-target')
+    const t = setTimeout(() => el.classList.remove('section-target'), 2400)
+    return () => clearTimeout(t)
+  }, [data])
+
   useEffect(() => () => {
     paintHighlights('inkwell-note', [])
     paintHighlights('inkwell-note-focus', [])
@@ -416,7 +428,7 @@ function DocumentView({ client, project, docSlug, version, versions }: {
           </div>
         </div>
         <div ref={bodyRef} onMouseUp={onMouseUp} onClick={onBodyClick}>
-          <div className={opensWithTitle(data.content, data.title) ? 'skip-title' : undefined}><Markdown>{data.content}</Markdown></div>
+          <div className={opensWithTitle(data.content, data.title) ? 'skip-title' : undefined}><Markdown sectionLinks>{data.content}</Markdown></div>
         </div>
         {canNote && (
           <BlockNotes bodyRef={bodyRef} threads={threads} label={data.label} content={data.content}
