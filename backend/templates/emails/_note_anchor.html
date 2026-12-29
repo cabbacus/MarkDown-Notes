@@ -1,0 +1,5 @@
+{% if section or quote or image_src or anchor_kind == "image" %}<div style="margin:0 0 10px;padding:8px 12px;background:#fbf3ee;border-radius:4px;font-size:14px;color:#57534e">
+{% if section %}<p style="margin:0 0 4px">{% if anchor_kind == "image" %}Image in section{% else %}In section{% endif %} <strong style="color:#1c1917">{{ section }}</strong></p>{% elif anchor_kind == "image" %}<p style="margin:0 0 4px">On an image</p>{% endif %}
+{% if image_src %}<img src="{{ image_src }}" alt="{{ quote }}" width="160" style="display:block;width:160px;max-width:100%;height:auto;border-radius:4px;border:1px solid #e7e5e4;margin:4px 0">{% endif %}
+{% if quote %}<p style="margin:0;font-style:italic">{% if anchor_kind == "text" %}“{{ quote }}”{% else %}{{ quote|truncatechars:200 }}{% endif %}</p>{% endif %}
+</div>{% endif %}
