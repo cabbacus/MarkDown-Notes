@@ -3,12 +3,16 @@ import { formErrors } from '../api/client'
 import { useNoteMutations, useNotes, type Anchor, type NoteMessage, type NoteStatus, type Thread, type Visibility } from '../api/notes'
 import { allHeadings } from '../lib/headings'
 import { ago } from '../lib/time'
+import { noteLink } from '../lib/url'
 import { projectPath } from '../api/documents'
 import ConfirmButton from './ConfirmButton'
 import Icon from './Icon'
 
 const GENERAL = '__general' // section filter value for notes not tied to a spot in the document
 const NO_SECTION = '__top'    // tied to a spot above the first heading
+
+// One shared empty list: a fresh [] on each render while loading would re-fire onThreads forever.
+const NO_THREADS: Thread[] = []
 
 const STATUS: Record<NoteStatus, string> = { open: 'Open', resolved: 'Resolved', wont_fix: "Won't fix", outdated: 'Outdated' }
 
@@ -123,6 +127,26 @@ function EditBody({ m, ctx, onDone }: { m: NoteMessage; ctx: Ctx; onDone: () => 
   )
 }
 
+/** Copies a link that opens this note in the reader; a plain link too (right-click, middle-click). */
+function NoteLinkButton({ t, ctx }: { t: Thread; ctx: Ctx }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const url = noteLink(window.location.origin, ctx, t.id)
+  const label = state === 'copied' ? 'Link copied' : state === 'failed' ? 'Could not copy: right-click to copy the link' : 'Copy link to this note'
+  return (
+    <a href={url} className={`icon-btn note-link ${state}`} aria-label={label} title={label}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return  // let the browser open it
+        e.preventDefault()
+        const done = (s: 'copied' | 'failed') => { setState(s); setTimeout(() => setState('idle'), 1600) }
+        if (!navigator.clipboard) return done('failed')
+        navigator.clipboard.writeText(url).then(() => done('copied'), () => done('failed'))
+      }}>
+      <Icon name={state === 'copied' ? 'check' : 'link'} size={15} />
+      <span className="sr-only" aria-live="polite">{state === 'copied' ? 'Link copied' : ''}</span>
+    </a>
+  )
+}
+
 function ThreadCard({ t, ctx, team, version, latest, focused, onQuoteClick }: {
   t: Thread
   ctx: Ctx
@@ -151,6 +175,7 @@ function ThreadCard({ t, ctx, team, version, latest, focused, onQuoteClick }: {
         {otherVersion && <span className="muted small">on {t.version}</span>}
         {t.unread && <span className="unread-dot" title="New" />}
         <span className="spacer" />
+        {!t.deleted && <NoteLinkButton t={t} ctx={ctx} />}
         {t.can_change_status && (
           t.status === 'open' ? (
             <span className="row">
@@ -206,7 +231,7 @@ export default function NotesPanel({ client, project, doc, version, latest, team
   content?: string // the Markdown shown next to the panel: names the sections in the section filter
 }) {
   const ctx = { client, project, doc }
-  const { data: threads = [], isLoading } = useNotes(client, project, doc)
+  const { data: threads = NO_THREADS, isLoading } = useNotes(client, project, doc)
   const mut = useNoteMutations(client, project, doc)
   const [filter, setFilter] = useState<'open' | 'all'>('open')
   const [section, setSection] = useState('') // '' = every section

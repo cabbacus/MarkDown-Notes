@@ -1,1 +1,0 @@
-export{o as markdown}from"./DocumentEditor-DO3mWyY1.js";
