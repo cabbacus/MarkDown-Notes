@@ -529,6 +529,10 @@ details summary:hover { color: var(--ink); }
 .thread.focused { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .thread.status-resolved, .thread.status-wont_fix, .thread.status-outdated { background: var(--sunken); }
 .thread-head { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.35rem; }
+.note-link { width: 1.85rem; height: 1.85rem; }
+.note-link.copied { color: var(--good); }
+.note-link.failed { color: var(--bad); }
+@media (pointer: coarse) { .note-link { width: 2.75rem; height: 2.75rem; } }
 .status-badge.open { background: var(--accent-soft); color: var(--accent-hover); }
 .status-badge.resolved { background: var(--good-soft); color: var(--good); }
 .status-badge.outdated { background: var(--warn-soft); color: var(--warn); }
