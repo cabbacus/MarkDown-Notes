@@ -10,7 +10,9 @@ export function useDebounced<T>(value: T, ms = 250): T {
   return v
 }
 
-/** Where a result opens: the reader, or the editor for a draft that was never published. */
-export function resultLink(r: SearchResult, canEdit: boolean) {
-  return !r.latest_version && canEdit ? `/app/${r.path}/edit` : `/${r.path}`
+/** Where a result opens: the reader (with ?q= so it highlights the words), or the editor for a draft
+ *  that was never published. */
+export function resultLink(r: SearchResult, canEdit: boolean, query = '') {
+  if (!r.latest_version && canEdit) return `/app/${r.path}/edit`
+  return query.trim() ? `/${r.path}?${new URLSearchParams({ q: query.trim() })}` : `/${r.path}`
 }

@@ -9,6 +9,7 @@ import NotesPanel from '../../components/NotesPanel'
 import BlockNotes from './BlockNotes'
 import { anchorFromSelection, paintHighlights, rangeForAnchor } from '../../lib/anchors'
 import { elementForThread } from '../../lib/blocks'
+import { findAll, searchWords } from '../../lib/findText'
 import AuthCard from '../../layouts/AuthCard'
 import { resolvePath, useReaderDoc, useReaderTree, useSearch, type ReaderTree, type TreeDoc } from '../../api/documents'
 import Diff from '../../components/Diff'
@@ -191,7 +192,7 @@ function Sidebar({ tree, docSlug, version, open, onNavigate, onCollapse }: {
       </div>
       {searching ? (
         <SearchResults results={results.data?.results} loading={results.isFetching} canEdit={tree.can_edit}
-          onNavigate={() => { setQ(''); onNavigate() }} />
+          query={q} onNavigate={() => { setQ(''); onNavigate() }} />
       ) : (
         <div className="tree">
           {tree.sections.map((x) => section(`${base}#${x.id}`, x.name, x.documents))}
@@ -302,6 +303,46 @@ function DocumentView({ client, project, docSlug, version, versions }: {
     const f = focusId ? ranges.current.get(focusId) : undefined
     paintHighlights('inkwell-note-focus', f ? [f] : [])
   }, [threads, data, focusId])
+
+  // Opened from search (?q=…): highlight the words, start at the first match.
+  const query = params.get('q') ?? ''
+  const [hits, setHits] = useState<Range[]>([])
+  const [hit, setHit] = useState(0)
+  const stepped = useRef(false) // scroll on next/previous, not when the matches are first found
+  useEffect(() => {
+    const root = bodyRef.current
+    const found = root && data && query ? findAll(root, searchWords(query)) : []
+    setHits(found)
+    setHit(0)
+    stepped.current = false
+    if (found[0] && !window.location.hash) {
+      const r = found[0].getBoundingClientRect()
+      window.scrollBy({ top: r.top - window.innerHeight / 3 })
+    }
+  }, [data, query])
+  useEffect(() => {
+    paintHighlights('inkwell-search', hits.filter((_, i) => i !== hit))
+    paintHighlights('inkwell-search-current', hits[hit] ? [hits[hit]] : [])
+  }, [hits, hit])
+  useEffect(() => () => {
+    paintHighlights('inkwell-search', [])
+    paintHighlights('inkwell-search-current', [])
+  }, [])
+  useEffect(() => {
+    if (!stepped.current || !hits[hit]) return
+    const r = hits[hit].getBoundingClientRect()
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.scrollBy({ top: r.top - window.innerHeight / 3, behavior: smooth ? 'smooth' : 'auto' })
+  }, [hits, hit])
+  function stepHit(by: number) {
+    if (!hits.length) return
+    stepped.current = true
+    setHit((h) => (h + by + hits.length) % hits.length)
+  }
+  function clearSearch() {
+    params.delete('q')
+    setParams(params, { replace: true })
+  }
 
   // A link to a section (…/doc#heading-id): scroll to it once the document has rendered.
   useEffect(() => {
@@ -433,6 +474,21 @@ function DocumentView({ client, project, docSlug, version, versions }: {
         {canNote && (
           <BlockNotes bodyRef={bodyRef} threads={threads} label={data.label} content={data.content}
             focusId={focusId} onAdd={noteOnBlock} onOpen={openThread} />
+        )}
+        {query && (
+          <div className="search-hits" role="search" aria-label="Matches in this document"
+            onKeyDown={(e) => { if (e.key === 'Escape') clearSearch() }}>
+            <span aria-live="polite">
+              {hits.length ? <>{hit + 1} of {hits.length} for <strong>“{query}”</strong></> : <>No matches for <strong>“{query}”</strong> in this version</>}
+            </span>
+            {hits.length > 1 && (
+              <>
+                <button type="button" className="icon-btn" onClick={() => stepHit(-1)} aria-label="Previous match"><Icon name="back" size={15} /></button>
+                <button type="button" className="icon-btn" onClick={() => stepHit(1)} aria-label="Next match"><Icon name="chevron" size={15} /></button>
+              </>
+            )}
+            <button type="button" className="icon-btn" onClick={clearSearch} aria-label="Clear search highlights"><Icon name="x" size={15} /></button>
+          </div>
         )}
         {selection && (
           <button
