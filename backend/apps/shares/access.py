@@ -6,9 +6,11 @@ Every request re-checks the share in the database, so revoking, expiry and
 """
 
 from dataclasses import dataclass
+from datetime import timedelta
 
 from django.conf import settings
 from django.core import signing
+from django.utils import timezone
 from rest_framework.exceptions import NotAuthenticated, NotFound
 
 from apps.clients import access as team_access
@@ -20,6 +22,7 @@ from .models import ClientShare
 COOKIE = "inkwell_share"
 SALT = "inkwell.share.cookie"
 MAX_SHARES_IN_COOKIE = 20
+SEEN_EVERY = timedelta(minutes=5)  # how often a client's reading updates "last seen"
 
 
 def read_cookie(request) -> list[dict]:
@@ -123,6 +126,7 @@ def reader_for(request, client_slug: str, project_slug: str, allow_public: bool 
     for share in cookie_shares(request):
         p = share.project
         if p.client.slug == client_slug and p.slug == project_slug:
+            _seen(share)
             return Reader(project=p, share=share)
     if allow_public:
         project = (Project.objects.select_related("client")
@@ -132,6 +136,15 @@ def reader_for(request, client_slug: str, project_slug: str, allow_public: bool 
     if user or read_cookie(request):
         raise NotFound("Project not found.")
     raise NotAuthenticated("Sign in, or open the link from your email.")
+
+
+def _seen(share: ClientShare):
+    """Note that the client came back (one write per few minutes, not per request)."""
+    now = timezone.now()
+    if share.last_seen_at and now - share.last_seen_at < SEEN_EVERY:
+        return
+    ClientShare.objects.filter(pk=share.pk).update(last_seen_at=now)
+    share.last_seen_at = now
 
 
 def can_edit(request, reader: Reader) -> bool:

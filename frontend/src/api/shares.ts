@@ -16,7 +16,9 @@ export type Share = {
   revoked_at: string | null
   status: 'active' | 'expired' | 'revoked'
   sent_at: string | null
+  first_opened_at: string | null
   last_opened_at: string | null
+  last_seen_at: string | null
   open_count: number
   created_by: string | null
   created_at: string

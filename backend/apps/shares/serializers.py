@@ -16,7 +16,7 @@ class ShareSerializer(serializers.ModelSerializer):
         model = ClientShare
         fields = ["id", "email", "name", "contact_id", "documents", "message", "can_view_history",
                   "can_see_others_notes", "require_email_verify", "expires_at", "revoked_at", "status",
-                  "sent_at", "last_opened_at", "open_count", "created_by", "created_at"]
+                  "sent_at", "first_opened_at", "last_opened_at", "last_seen_at", "open_count", "created_by", "created_at"]
 
     def get_documents(self, obj):
         return [{"id": d.id, "title": d.title, "slug": d.slug} for d in obj.documents.all()]

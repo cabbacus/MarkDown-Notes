@@ -250,3 +250,39 @@ def test_team_member_still_sees_drafts(admin_client, project):
     tree = admin_client.get(READER).json()
     assert tree["viewer"]["kind"] == "team"
     assert "secret" in [d["slug"] for d in tree["documents"]]
+
+
+# ------------------------------------------------------------ who opened, and when
+
+def test_opens_keep_first_time_and_count(admin_client, contact):
+    out = share(admin_client, contact_id=contact.id, send_email=False)
+    open_link(token_of(out["link"]))
+    first = ClientShare.objects.get().first_opened_at
+    assert first
+    open_link(token_of(out["link"]))
+    s = ClientShare.objects.get()
+    assert s.open_count == 2 and s.first_opened_at == first and s.last_opened_at >= first
+
+    row = admin_client.get(f"{P}/shares").json()[0]
+    assert row["first_opened_at"] and row["last_seen_at"] and row["open_count"] == 2
+
+
+def test_reading_later_updates_last_seen_now_and_then(admin_client, contact):
+    out = share(admin_client, contact_id=contact.id, send_email=False)
+    c, _ = open_link(token_of(out["link"]))
+    long_ago = timezone.now() - timedelta(hours=3)
+    ClientShare.objects.update(last_seen_at=long_ago)
+
+    assert c.get(READER).status_code == 200
+    seen = ClientShare.objects.get().last_seen_at
+    assert seen > long_ago  # came back through the cookie
+
+    c.get(f"{READER}/documents/login")
+    assert ClientShare.objects.get().last_seen_at == seen  # not again within a few minutes
+    assert ClientShare.objects.get().open_count == 1  # cookie visits aren't link opens
+
+
+def test_unopened_share_has_no_times(admin_client, contact):
+    out = share(admin_client, contact_id=contact.id, send_email=False)
+    row = [r for r in admin_client.get(f"{P}/shares").json() if r["id"] == out["id"]][0]
+    assert row["first_opened_at"] is None and row["last_seen_at"] is None and row["open_count"] == 0
