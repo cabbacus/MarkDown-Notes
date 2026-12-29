@@ -17,7 +17,7 @@ export default function Search() {
       <input type="search" className="search-input" placeholder="Search titles and text…" autoFocus value={q}
         aria-label="Search documents" onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })} />
       {query.trim().length >= 2 && (
-        <SearchResults results={data?.results} loading={isFetching} canEdit={!!me && me.role !== 'viewer'} showProject />
+        <SearchResults results={data?.results} loading={isFetching} canEdit={!!me && me.role !== 'viewer'} showProject query={query} />
       )}
     </section>
   )
