@@ -210,6 +210,7 @@ export default function NotesPanel({ client, project, doc, version, latest, team
   const mut = useNoteMutations(client, project, doc)
   const [filter, setFilter] = useState<'open' | 'all'>('open')
   const [section, setSection] = useState('') // '' = every section
+  const touch = useMemo(() => window.matchMedia('(hover: none)').matches, [])
   const marked = useRef(new Set<number>())
 
   useEffect(() => { onThreads?.(threads) }, [threads, onThreads])
@@ -295,7 +296,7 @@ export default function NotesPanel({ client, project, doc, version, latest, team
         busy={mut.create.isPending}
         autoFocus={!!pendingAnchor}
         defaultVisibility={team ? 'internal' : 'client'}
-        placeholder={pendingAnchor ? pendingLabel(pendingAnchor) : version ? `Note on ${version} (hover a section or image and click the note button, or select text)` : 'Add a note'}
+        placeholder={pendingAnchor ? pendingLabel(pendingAnchor) : version ? `Note on ${version} (${touch ? 'tap a section or image, then its note button' : 'hover a section or image and click the note button, or select text'})` : 'Add a note'}
         onSubmit={(body, visibility) => mut.create.mutateAsync({
           body, visibility, version,
           ...(pendingAnchor ? { anchor_quote: pendingAnchor.quote, anchor_prefix: pendingAnchor.prefix,
