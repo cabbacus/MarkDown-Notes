@@ -7,6 +7,7 @@ import { leaveShares, useMyShares } from '../../api/shares'
 import { useNotes, type Anchor, type Thread } from '../../api/notes'
 import NotesPanel from '../../components/NotesPanel'
 import BlockNotes from './BlockNotes'
+import { PdfButton, PrintNotes } from './PrintNotes'
 import { anchorFromSelection, paintHighlights, rangeForAnchor } from '../../lib/anchors'
 import { elementForThread } from '../../lib/blocks'
 import { findAll, searchWords } from '../../lib/findText'
@@ -464,13 +465,14 @@ function DocumentView({ client, project, docSlug, version, versions }: {
             )}
             <CopyButton text={window.location.origin + window.location.pathname} label="Copy link" />
             <CopyButton text={data.content} label="Copy Markdown" />
-            <button className="btn btn-small" onClick={() => printAsPdf(`${data.title} ${data.label}`)}>Save as PDF</button>
+            <PdfButton notes={canNote ? openHere : 0} onPrint={(withNotes) => printAsPdf(`${data.title} ${data.label}`, withNotes)} />
             {data.can_edit && <button className="btn btn-small" onClick={() => navigate(`/app${base}/edit`)}>Edit</button>}
           </div>
         </div>
         <div ref={bodyRef} onMouseUp={onMouseUp} onClick={onBodyClick}>
           <div className={opensWithTitle(data.content, data.title) ? 'skip-title' : undefined}><Markdown sectionLinks>{data.content}</Markdown></div>
         </div>
+        {canNote && <PrintNotes threads={threads} content={data.content} label={data.label} />}
         {canNote && (
           <BlockNotes bodyRef={bodyRef} threads={threads} label={data.label} content={data.content}
             focusId={focusId} onAdd={noteOnBlock} onOpen={openThread} />
@@ -571,10 +573,14 @@ function CompareView({ tree, docSlug, range }: { tree: ReaderTree; docSlug: stri
 
 /** The browser's print dialog ("Save as PDF"); the print stylesheet hides everything but the document.
  *  The tab title becomes the suggested file name while the dialog is open. */
-function printAsPdf(name: string) {
+function printAsPdf(name: string, withNotes = false) {
   const before = document.title
-  document.title = name
-  window.addEventListener('afterprint', () => { document.title = before }, { once: true })
+  document.title = withNotes ? `${name} with notes` : name
+  document.body.classList.toggle('print-with-notes', withNotes)
+  window.addEventListener('afterprint', () => {
+    document.title = before
+    document.body.classList.remove('print-with-notes')
+  }, { once: true })
   window.print()
 }
 
