@@ -93,6 +93,9 @@ export type InboxItem = {
   unread: boolean
   body: string
   quote: string
+  anchor_kind: AnchorKind | null
+  section: string // heading the note sits under, or ''
+  image: string // image notes: the image URL (http/https only), or ''
   author: { name: string; kind: 'team' | 'client' }
   last: { name: string; kind: 'team' | 'client'; body: string; at: string }
   waiting_on_team: boolean

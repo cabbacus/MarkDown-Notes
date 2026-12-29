@@ -15,7 +15,19 @@ export function InboxList({ items, compact }: { items: InboxItem[]; compact?: bo
               {t.unread && <span className="unread-dot" title="New" />}
               <span>{t.client.name} / {t.project.name} / <strong className="ink">{t.document.title}</strong> {t.version}</span>
             </span>
-            {t.quote && !compact && <span className="note-quote static">“{t.quote}”</span>}
+            {!compact && (t.section || t.quote || t.image) && (
+              <span className="inbox-anchor">
+                {t.image && <img className="inbox-thumb" src={t.image} alt="" loading="lazy" width={56} height={42} />}
+                <span className="inbox-anchor-text">
+                  {t.section && <span className="inbox-section small muted">In {t.section}</span>}
+                  {t.anchor_kind === 'image' ? (
+                    <span className="note-quote static">{t.quote || 'Image'}</span>
+                  ) : t.quote ? (
+                    <span className="note-quote static">{t.anchor_kind === 'block' ? t.quote : `“${t.quote}”`}</span>
+                  ) : null}
+                </span>
+              </span>
+            )}
             <span className="clamp">
               <strong>{t.last.name}</strong>{t.last.kind === 'client' && <span className="badge">client</span>}: {t.last.body}
             </span>

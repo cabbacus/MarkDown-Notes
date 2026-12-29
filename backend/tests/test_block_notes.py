@@ -72,3 +72,14 @@ def test_image_notes_follow_the_image_across_versions(admin_client, admin_user, 
     k = Note.objects.get(pk=keep)
     assert k.status == Note.Status.OUTDATED  # image removed
     assert rematch_notes(doc, doc.latest_version) == {"moved": [], "outdated": []}
+
+
+def test_inbox_shows_image_and_section(admin_client, admin_user, doc):
+    post(admin_client, NOTES, {"body": "img", "anchor_kind": "image", "anchor_src": IMG,
+                               "anchor_quote": "Login flow", "anchor_block": "login"})
+    post(admin_client, NOTES, {"body": "local", "anchor_kind": "image", "anchor_src": "images/local.png"})
+    post(admin_client, NOTES, {"body": "general"})
+    items = {i["body"]: i for i in admin_client.get("/api/notes/inbox").json()}
+    assert items["img"]["image"] == IMG and items["img"]["section"] == "Login" and items["img"]["quote"] == "Login flow"
+    assert items["local"]["image"] == ""  # only web images are shown
+    assert items["general"]["section"] == "" and items["general"]["anchor_kind"] is None
