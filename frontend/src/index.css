@@ -574,6 +574,25 @@ details summary:hover { color: var(--ink); }
 .note-pin:hover, .note-pin.active { transform: translateY(-1px) scale(1.06); box-shadow: 0 4px 12px rgba(180, 50, 31, 0.38); }
 .note-pin.active { outline: 2px solid var(--paper); box-shadow: 0 0 0 4px var(--accent); }
 .note-pin.unread::after { content: ''; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: #e8a33b; border: 2px solid var(--paper); }
+/* Preview card under a pin: who wrote what, without opening the notes panel. */
+.pin-peek {
+  position: absolute; right: -2.95rem; width: 19rem; max-width: calc(100vw - 2rem); pointer-events: auto; z-index: 20;
+  display: flex; flex-direction: column; gap: 0.15rem; padding: 0.4rem; text-align: left;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(28, 25, 23, 0.16), 0 2px 6px rgba(28, 25, 23, 0.08);
+  font-family: var(--font-ui); font-size: 0.82rem; animation: gutter-in 120ms ease-out;
+}
+.pin-peek-item {
+  display: flex; flex-direction: column; gap: 0.2rem; width: 100%; text-align: left; font: inherit; color: var(--ink-2);
+  background: none; border: 0; border-radius: 7px; padding: 0.45rem 0.55rem; cursor: pointer;
+}
+.pin-peek-item:hover { background: var(--paper); }
+.pin-peek-item + .pin-peek-item { border-top: 1px solid var(--line); border-radius: 0 0 7px 7px; }
+.pin-peek-meta { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; font-size: 0.76rem; }
+.pin-peek-meta strong { color: var(--ink); }
+.pin-peek-body { font-family: var(--font-doc); font-size: 0.95rem; line-height: 1.4; overflow-wrap: anywhere; }
+.pin-peek-replies { font-size: 0.74rem; }
+.pin-peek-foot { padding: 0.25rem 0.55rem 0.15rem; font-size: 0.72rem; }
 @keyframes gutter-in { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .gutter-add { animation: none; } .block-hover, .block-focus { transition: none; } }
 /* Narrow screens have no margins: both buttons sit inside the right edge of the block. */
@@ -583,6 +602,7 @@ details summary:hover { color: var(--ink); }
   .gutter-add::after, .gutter-strip { display: none; }
   .gutter-add.with-pin { right: 2.3rem; }
   .note-pin { right: 0; top: 0; }
+  .pin-peek { right: 0; }
   .block-bar { right: -0.6rem; }
 }
 ::highlight(inkwell-note) { background-color: var(--mark); }
