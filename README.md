@@ -58,7 +58,7 @@ cd frontend && npm run dev                 # open http://localhost:5173
 **Tests and checks**
 ```bash
 .venv/bin/pytest                           # backend
-cd frontend && npm run lint && npm run build
+cd frontend && npm run lint && npm test && npm run build   # frontend: lint, unit tests (Vitest), build
 ```
 
 ---
