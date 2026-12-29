@@ -399,7 +399,8 @@ function DocumentView({ client, project, docSlug, version, versions }: {
           {data.change_note && <p className="change-note">{data.change_note}</p>}
           <div className="row doc-actions">
             {canNote && (
-              <button className={`btn btn-small ${notesOpen ? 'active' : ''}`} onClick={() => (notesOpen ? closeNotes() : setNotesOpen(true))}>
+              <button className={`btn btn-small ${notesOpen ? 'active' : ''}`} onClick={() => (notesOpen ? closeNotes() : setNotesOpen(true))}
+                title="Notes. Press N to add a note on a section with the keyboard.">
                 Notes{openHere > 0 && <span className="count">{openHere}</span>}
               </button>
             )}

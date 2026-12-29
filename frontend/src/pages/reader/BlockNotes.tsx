@@ -2,12 +2,29 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import type { Anchor, Thread } from '../../api/notes'
 import Icon from '../../components/Icon'
 import { ago } from '../../lib/time'
-import { anchorForBlock, blockAt, elementForThread, listBlocks } from '../../lib/blocks'
+import { anchorForBlock, blockAt, blockText, elementForThread, listBlocks } from '../../lib/blocks'
 
 type Box = { top: number; left: number; width: number; height: number }
 type Pin = Box & { ids: number[]; threads: Thread[]; unread: boolean; image: boolean }
 
 const PREVIEW_MAX = 3
+const HEADER_OFFSET = 96 // sticky reader bar: blocks above this line count as scrolled past
+
+/** "N" starts keyboard note mode, unless the person is typing or using a shortcut. */
+function isNoteShortcut(e: KeyboardEvent) {
+  const t = e.target as HTMLElement | null
+  return (e.key === 'n' || e.key === 'N') && !e.metaKey && !e.ctrlKey && !e.altKey &&
+    !t?.closest('input, textarea, select, [contenteditable="true"]')
+}
+
+function describe(el: HTMLElement) {
+  if (el.tagName === 'IMG') return `Image${el.getAttribute('alt') ? `: ${el.getAttribute('alt')}` : ''}`
+  const kind = /^H[1-6]$/.test(el.tagName) ? 'Heading' : el.tagName === 'LI' ? 'List item' : el.tagName === 'TR' ? 'Table row'
+    : el.classList.contains('code-block') ? 'Code block' : el.tagName === 'BLOCKQUOTE' ? 'Quote' : 'Paragraph'
+  const text = blockText(el)
+  return `${kind}: ${text.length > 80 ? `${text.slice(0, 80)}…` : text}`
+}
+
 const clip = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s)
 
 function boxOf(el: Element, article: DOMRect): Box {
@@ -32,6 +49,12 @@ export default function BlockNotes({ bodyRef, threads, label, content, focusId, 
   const [tick, setTick] = useState(0)
   const [peek, setPeek] = useState<number | null>(null) // index of the pin whose preview is shown
   const peekTimer = useRef<number | undefined>(undefined)
+  // Keyboard note mode: the add button keeps focus while arrow keys move between blocks.
+  const [keyMode, setKeyMode] = useState(false)
+  const [announce, setAnnounce] = useState('')
+  const addBtn = useRef<HTMLButtonElement>(null)
+  const keyModeRef = useRef(false)
+  useEffect(() => { keyModeRef.current = keyMode }, [keyMode])
 
   // A short delay on hide lets the pointer travel from the pin into the preview card.
   const openPeek = (i: number) => { window.clearTimeout(peekTimer.current); setPeek(i) }
@@ -89,8 +112,14 @@ export default function BlockNotes({ bodyRef, threads, label, content, focusId, 
   useEffect(() => {
     const art = article()
     if (!art) return
-    const move = (e: MouseEvent) => show(e.target, e.clientY)
-    const leave = () => setHover(null)
+    const move = (e: MouseEvent) => {
+      if (keyModeRef.current) {
+        if (!e.movementX && !e.movementY) return // scrolling, not the mouse
+        setKeyMode(false)
+      }
+      show(e.target, e.clientY)
+    }
+    const leave = () => { if (!keyModeRef.current) setHover(null) }
     // Touch has no hover: a tap on a block shows its note button.
     const tap = (e: PointerEvent) => { if (e.pointerType !== 'mouse') show(e.target) }
     art.addEventListener('mousemove', move)
@@ -104,10 +133,61 @@ export default function BlockNotes({ bodyRef, threads, label, content, focusId, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show, label])
 
+  const goTo = useCallback((el: HTMLElement) => {
+    const art = bodyRef.current?.closest('article')
+    if (!art) return
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
+    setHover({ el, box: boxOf(el, art.getBoundingClientRect()) })
+    setAnnounce(describe(el))
+  }, [bodyRef])
+
+  // "N" anywhere in the reader: start on the first block in view.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!isNoteShortcut(e)) return
+      const body = bodyRef.current
+      const blocks = body ? listBlocks(body) : []
+      if (!blocks.length) return
+      e.preventDefault()
+      const first = blocks.find((b) => b.getBoundingClientRect().bottom > HEADER_OFFSET) ?? blocks[0]
+      setKeyMode(true)
+      goTo(first)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [bodyRef, goTo])
+
+  useEffect(() => {
+    if (keyMode && hover) addBtn.current?.focus({ preventScroll: true })
+  }, [keyMode, hover])
+
+  function stopKeyMode() {
+    setKeyMode(false)
+    setHover(null)
+    setAnnounce('')
+  }
+
+  function onAddKey(e: React.KeyboardEvent) {
+    const body = bodyRef.current
+    if (!body || !hover) return
+    if (e.key === 'Escape') { e.preventDefault(); stopKeyMode(); return }
+    const blocks = listBlocks(body)
+    const at = blocks.indexOf(hover.el)
+    const step = e.key === 'ArrowDown' || e.key === 'j' ? 1 : e.key === 'ArrowUp' || e.key === 'k' ? -1 : 0
+    const jump = e.key === 'Home' ? 0 : e.key === 'End' ? blocks.length - 1 : -1
+    if (!step && jump < 0) return
+    e.preventDefault()
+    if (!keyMode) setKeyMode(true) // arrows also work after tabbing to the button
+    const next = jump >= 0 ? jump : Math.min(blocks.length - 1, Math.max(0, at + step))
+    if (blocks[next]) goTo(blocks[next])
+  }
+
   const add = () => {
     const body = bodyRef.current
     const a = hover && body && anchorForBlock(body, hover.el)
     if (a) onAdd(a)
+    setKeyMode(false)
     setHover(null)
   }
 
@@ -118,6 +198,9 @@ export default function BlockNotes({ bodyRef, threads, label, content, focusId, 
 
   return (
     <div className="block-notes">
+      <div className="sr-only" aria-live="polite">
+        {keyMode && announce ? `${announce.replace(/[.!?…]+$/, '')}. Enter to add a note, arrow keys to move, Escape to stop.` : ''}
+      </div>
       {hover && (
         <div className={`block-hover ${isImage ? 'is-image' : ''}`}
           style={{ top: hover.box.top - 4, left: hover.box.left - 8, width: hover.box.width + 16, height: hover.box.height + 8 }} />
@@ -136,11 +219,20 @@ export default function BlockNotes({ bodyRef, threads, label, content, focusId, 
       <div className="block-gutter">
         <div className="gutter-strip" />
         {hover && (
-          <button type="button" className={`gutter-add ${hoverHasPin ? 'with-pin' : ''}`} style={{ top: hover.box.top }}
-            title={isImage ? 'Add a note on this image' : 'Add a note on this section'}
-            aria-label={isImage ? 'Add a note on this image' : 'Add a note on this section'} onClick={add}>
+          <button ref={addBtn} type="button" className={`gutter-add ${hoverHasPin ? 'with-pin' : ''} ${keyMode ? 'key-mode' : ''}`}
+            style={{ top: hover.box.top }}
+            title={isImage ? 'Add a note on this image (N, then ↑↓ to choose)' : 'Add a note on this section (N, then ↑↓ to choose)'}
+            aria-label={isImage ? 'Add a note on this image' : 'Add a note on this section'}
+            aria-keyshortcuts="N"
+            onClick={add} onKeyDown={onAddKey}
+            onBlur={(e) => { if (keyMode && !e.currentTarget.parentElement?.contains(e.relatedTarget as Node)) stopKeyMode() }}>
             <Icon name="messagePlus" size={16} />
           </button>
+        )}
+        {hover && keyMode && (
+          <span className="gutter-hint" aria-hidden="true">
+            <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> add note · <kbd>Esc</kbd> done
+          </span>
         )}
         {hover && isImage && (
           <button type="button" className="image-add" onClick={add}
