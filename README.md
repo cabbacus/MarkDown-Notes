@@ -28,6 +28,35 @@ Full spec: [doc/inkwell-spec-review.md](doc/inkwell-spec-review.md).
 
 A public document's URL is its normal reader address, e.g. `https://docs.mintbig.com/acme/portal/faq`. Turning **Public** off takes effect on the next page load.
 
+## Notes
+
+Clients and the team leave notes on published documents in the reader. Public visitors can't.
+
+**What a note can be on**
+
+| On | How to add it | Shows in the reader as |
+|---|---|---|
+| A passage | Select text, then **+ Add note** | The text highlighted |
+| A section: heading, paragraph, list item, table row, quote or code block | Hover it and click the note button in the left margin (on phones: tap it, then the button at the right) | A pin with the count in the right margin, and a bar beside the block |
+| An image | Hover it and click **Note** on its corner, or use the margin button | A pin beside the image; a thumbnail in the panel, Inbox and emails |
+| Nothing in particular | Type in the notes panel without choosing anything | Only in the notes panel ("General notes") |
+
+**Keyboard:** press <kbd>N</kbd> in the reader to pick a section, <kbd>↑</kbd> <kbd>↓</kbd> (or <kbd>J</kbd> <kbd>K</kbd>) to move, <kbd>Enter</kbd> to write the note, <kbd>Esc</kbd> to stop. <kbd>/</kbd> searches the project.
+
+**Reading notes**
+- Hover a pin to preview its notes; click it to open them (click again for the next one on that block).
+- In the notes panel, filter by **Open / All** and by **section**. Clicking a note's quote scrolls to it in the document.
+- **Who can see it:** clients' notes are seen by the client and the team. Team notes are *Team only* unless you pick *Team and client*; replies to a client's note reach them unless marked team only.
+- **Status:** *Open*, *Resolved* (in a version), *Won't fix*, or *Outdated*. When you publish a new version, open notes move to it if their text (or image) is still there and become *Outdated* if not. Tick notes in the Publish panel to mark them resolved in that version.
+
+**For the team**
+- **Inbox** (left menu) lists notes across your projects, newest activity first, with section names and image thumbnails.
+- **Emails:** editors get an email for each client note (or a daily summary, under *Account → Client note emails*); clients get one when the team replies to their note. Emails say which section or image the note is on.
+- **Editor:** the Notes button opens the same panel next to your draft; clicking a note selects that passage in the Markdown. In the Publish panel, **Show in draft** does the same.
+- **CSV:** the download button in the notes panel exports every note on the document (with replies, sections and links) for a spreadsheet.
+
+**Links:** hover a heading and click its link button to copy a link to that section (`…/faq#pricing`). A note's own link is `…/faq?note=123`; it opens the document with that note focused.
+
 ---
 
 ## Local development
