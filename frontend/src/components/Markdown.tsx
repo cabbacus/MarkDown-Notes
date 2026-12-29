@@ -1,10 +1,11 @@
-import { memo, useContext, useRef, useState, type ComponentProps } from 'react'
+import { memo, useContext, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeSanitize from 'rehype-sanitize'
 import rehypeSlug from 'rehype-slug'
 import remarkGfm from 'remark-gfm'
 import 'highlight.js/styles/github.css'
+import Icon from './Icon'
 import { ImageSlotContext } from './imageSlots'
 
 // Order matters: sanitize the user's HTML first, then add heading ids and code colours.
@@ -83,12 +84,56 @@ function A({ href, ...rest }: ComponentProps<'a'>) {
   return <a href={href} {...rest} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} />
 }
 
-const components = { pre: Pre, img: Img, a: A }
+/** The page's own link to a heading: same page, no query string (e.g. ?note=), with #id. */
+function sectionUrl(id: string) {
+  return `${window.location.origin}${window.location.pathname}#${encodeURIComponent(id)}`
+}
 
-function Markdown({ children }: { children: string }) {
+function SectionLink({ id, label }: { id: string; label: string }) {
+  const [copied, setCopied] = useState(false)
+  const text = copied ? 'Link copied' : `Copy link to “${label}”`
+  return (
+    <button type="button" className={`section-link ${copied ? 'copied' : ''}`} aria-label={text} title={text}
+      onClick={() => {
+        const url = sectionUrl(id)
+        window.history.replaceState(window.history.state, '', `${window.location.pathname}#${encodeURIComponent(id)}`)
+        navigator.clipboard?.writeText(url).then(() => {
+          setCopied(true)
+          setTimeout(() => setCopied(false), 1600)
+        }, () => undefined)
+      }}>
+      <Icon name={copied ? 'check' : 'link'} size={15} />
+      {copied && <span className="section-link-tip" aria-hidden="true">Copied</span>}
+    </button>
+  )
+}
+
+const textOf = (node: ReactNode): string =>
+  typeof node === 'string' || typeof node === 'number' ? String(node)
+    : Array.isArray(node) ? node.map(textOf).join('')
+      : node && typeof node === 'object' && 'props' in node ? textOf((node.props as { children?: ReactNode }).children) : ''
+
+type HeadingProps = ComponentProps<'h2'> & { node?: unknown }
+const heading = (Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6') =>
+  function LinkedHeading({ node: _node, id, children, ...rest }: HeadingProps) {
+    return (
+      <Tag id={id} {...rest}>
+        {children}
+        {id && <SectionLink id={id} label={textOf(children).trim()} />}
+      </Tag>
+    )
+  }
+
+const components = { pre: Pre, img: Img, a: A }
+const withSectionLinks = {
+  ...components, h1: heading('h1'), h2: heading('h2'), h3: heading('h3'), h4: heading('h4'), h5: heading('h5'), h6: heading('h6'),
+}
+
+/** `sectionLinks`: headings get a "copy link to this section" button (the reader). */
+function Markdown({ children, sectionLinks }: { children: string; sectionLinks?: boolean }) {
   return (
     <div className="markdown">
-      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={sectionLinks ? withSectionLinks : components}>
         {children}
       </ReactMarkdown>
     </div>

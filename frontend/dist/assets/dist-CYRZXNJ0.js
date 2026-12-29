@@ -1,0 +1,1 @@
+export{g as javascript}from"./DocumentEditor-BzAR_59Z.js";
