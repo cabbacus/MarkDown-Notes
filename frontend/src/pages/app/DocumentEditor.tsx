@@ -21,6 +21,7 @@ import {
 } from '../../api/documents'
 import ConfirmButton from '../../components/ConfirmButton'
 import Diff from '../../components/Diff'
+import { locateInDraft } from '../../lib/draftLocate'
 import { opensWithTitle } from '../../lib/headings'
 import EditorToolbar from '../../components/EditorToolbar'
 import Icon from '../../components/Icon'
@@ -28,7 +29,7 @@ import { ImageSlotContext } from '../../components/imageSlots'
 import { Alert } from '../../components/form'
 import Markdown from '../../components/Markdown'
 import NotesPanel from '../../components/NotesPanel'
-import { useNotes } from '../../api/notes'
+import { useNotes, type Thread } from '../../api/notes'
 import SlugField from '../../components/SlugField'
 import { pasteExtension } from '../../lib/editorPaste'
 import { formatKeymap } from '../../lib/mdFormat'
@@ -51,10 +52,11 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyl
 
 // ------------------------------------------------------------ side panels
 
-function PublishPanel({ client, project, meta, beforePublish, onDone, onClose }: {
+function PublishPanel({ client, project, meta, beforePublish, onDone, onClose, onJump }: {
   client: string
   project: string
   meta: DocDetail
+  onJump: (t: Thread) => void
   beforePublish: () => Promise<boolean>
   onDone: (v: PublishResult) => void
   onClose: () => void
@@ -118,6 +120,11 @@ function PublishPanel({ client, project, meta, beforePublish, onDone, onClose }:
                   <strong>{t.author.name}</strong>{t.author.kind === 'client' && <span className="badge">client</span>}{' '}
                   {t.anchor && <em className="muted">{t.anchor.kind === 'image' ? `Image${t.anchor.quote ? `: ${t.anchor.quote.slice(0, 50)}` : ''}` : `“${t.anchor.quote.slice(0, 60)}${t.anchor.quote.length > 60 ? '…' : ''}”`} </em>}
                   {t.body.slice(0, 120)}{t.body.length > 120 ? '…' : ''}
+                  {t.anchor && (
+                    <>{' '}<button type="button" className="btn-link small" onClick={(e) => { e.preventDefault(); onJump(t) }}>
+                      Show in draft
+                    </button></>
+                  )}
                 </span>
               </label>
             ))}
@@ -413,6 +420,29 @@ function Editor({ client, project, initial }: { client: string; project: string;
     }
   }, [upload])
 
+  const previewRef = useRef<HTMLDivElement>(null)
+  /** Notes list → the passage (or image, or section) in the Markdown, selected and scrolled to the middle. */
+  const jumpToNote = useCallback((t: Thread) => {
+    if (!t.anchor) return
+    const spot = locateInDraft(latest.current.content, t.anchor)
+    if (!spot) {
+      setNotice("That note's text isn't in your draft anymore, and its section heading was renamed or removed.")
+      return
+    }
+    if (!spot.exact) setNotice("That note's text was changed in your draft, so this shows its section instead.")
+    if (pane === 'preview') setPane(window.innerWidth < 900 ? 'write' : 'split')
+    // Wait a frame so a newly shown editor pane exists.
+    requestAnimationFrame(() => {
+      const view = cmRef.current?.view
+      if (view) {
+        view.dispatch({ selection: { anchor: spot.from, head: spot.to }, effects: EditorView.scrollIntoView(spot.from, { y: 'center' }) })
+        view.focus()
+      }
+      const heading = t.anchor?.block && previewRef.current?.querySelector(`[id="${CSS.escape(t.anchor.block)}"]`)
+      if (heading) heading.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    })
+  }, [pane])
+
   const fillSlot = useCallback(async (src: string, file: File) => {
     const url = await upload(file)
     const forms = Array.from(new Set([src, decodeURI(src), encodeURI(src)]))
@@ -556,7 +586,7 @@ function Editor({ client, project, initial }: { client: string; project: string;
           </div>
         )}
         {pane !== 'write' && (
-          <div className="editor-preview">
+          <div className="editor-preview" ref={previewRef}>
             <h1 className="preview-title">{title}</h1>
             <div className={opensWithTitle(content, title) ? 'skip-title' : undefined}>
             <ImageSlotContext.Provider value={meta.can_edit ? fillSlot : null}>
@@ -568,7 +598,7 @@ function Editor({ client, project, initial }: { client: string; project: string;
         {side && (
           <aside className="editor-side">
             {side === 'publish' && (
-              <PublishPanel client={client} project={project} meta={meta} beforePublish={save} onClose={() => setSide(null)} onDone={(v) => {
+              <PublishPanel client={client} project={project} meta={meta} beforePublish={save} onClose={() => setSide(null)} onJump={jumpToNote} onDone={(v) => {
                 setMeta((m) => ({ ...m, latest_version: v.label, status: 'published', has_unpublished_changes: false }))
                 setSide(null)
                 setNotice(publishSummary(v))
@@ -576,7 +606,7 @@ function Editor({ client, project, initial }: { client: string; project: string;
             )}
             {side === 'notes' && (
               <NotesPanel client={client} project={project} doc={meta.slug} latest={meta.latest_version} team
-                onClose={() => setSide(null)} />
+                onQuoteClick={jumpToNote} onClose={() => setSide(null)} />
             )}
             {side === 'history' && (
               <HistoryPanel client={client} project={project} meta={meta} draft={content} onRestore={doRestore} />
