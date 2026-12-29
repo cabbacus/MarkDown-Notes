@@ -1,5 +1,10 @@
+import csv
+import io
+
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -169,6 +174,50 @@ class NoteDetailView(ReaderNotesView):
         note.deleted_at = timezone.now()
         note.save(update_fields=["deleted_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _cell(value) -> str:
+    """A CSV cell that spreadsheets won't run as a formula (=, +, -, @ at the start)."""
+    text = "" if value is None else str(value)
+    return f"'{text}" if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+_KIND = {Note.AnchorKind.TEXT: "Text", Note.AnchorKind.BLOCK: "Section", Note.AnchorKind.IMAGE: "Image"}
+
+
+class NoteExportView(ReaderNotesView):
+    """Team: every note on a document as a CSV file, one row per thread, replies in one column."""
+
+    def get(self, request, client_slug, project_slug, doc_slug):
+        reader, doc = self.setup_reader(request, client_slug, project_slug, doc_slug)
+        if not reader.is_team:
+            raise PermissionDenied("Only the team can export notes.")
+        threads = [t for t in services.threads_for(reader, [doc])
+                   if not (t.deleted_at and all(r.deleted_at for r in t.replies.all()))]
+        threads.sort(key=lambda t: t.created_at)
+        titles: dict[int, dict[str, str]] = {}
+        when = lambda d: timezone.localtime(d).strftime("%Y-%m-%d %H:%M")  # noqa: E731
+        buf = io.StringIO()
+        out = csv.writer(buf)
+        out.writerow(["Note", "Status", "Who can see", "Version", "Section", "On", "Quote or image", "Author",
+                      "From", "Written", "Note text", "Replies", "Last activity", "Resolved in", "Link"])
+        for t in threads:
+            where = anchor_context(t, titles)
+            replies = "\n\n".join(f"{r.author_name} ({when(r.created_at)}): {r.body}"
+                                   for r in t.replies.all() if not r.deleted_at)
+            out.writerow([_cell(x) for x in [
+                t.id, t.get_status_display(), t.get_visibility_display(), t.version.label, where["section"],
+                _KIND.get(t.anchor_kind, "") if t.is_anchored else "General",
+                t.anchor_src if t.anchor_kind == Note.AnchorKind.IMAGE and not t.anchor_quote else t.anchor_quote,
+                t.author_name, "Client" if t.by_client else "Team", when(t.created_at),
+                "(deleted)" if t.deleted_at else t.body, replies, when(t.last_activity_at),
+                t.resolved_in.label if t.resolved_in else "", f"{settings.SITE_URL}/{doc.path}?note={t.pk}",
+            ]])
+        resp = HttpResponse("\ufeff" + buf.getvalue(), content_type="text/csv; charset=utf-8")  # BOM: Excel reads UTF-8
+        stamp = timezone.localdate().isoformat()
+        resp["Content-Disposition"] = f'attachment; filename="{doc.slug}-notes-{stamp}.csv"'
+        resp["Cache-Control"] = "no-store"
+        return resp
 
 
 class NoteReadView(ReaderNotesView):

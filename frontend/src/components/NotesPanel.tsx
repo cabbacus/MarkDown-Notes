@@ -3,7 +3,9 @@ import { formErrors } from '../api/client'
 import { useNoteMutations, useNotes, type Anchor, type NoteMessage, type NoteStatus, type Thread, type Visibility } from '../api/notes'
 import { allHeadings } from '../lib/headings'
 import { ago } from '../lib/time'
+import { projectPath } from '../api/documents'
 import ConfirmButton from './ConfirmButton'
+import Icon from './Icon'
 
 const GENERAL = '__general' // section filter value for notes not tied to a spot in the document
 const NO_SECTION = '__top'    // tied to a spot above the first heading
@@ -263,6 +265,12 @@ export default function NotesPanel({ client, project, doc, version, latest, team
           <option value="all">All ({threads.length})</option>
         </select>
         <span className="spacer" />
+        {team && threads.length > 0 && (
+          <a className="btn btn-small btn-ghost" download title="Download every note on this document as a spreadsheet (CSV)"
+            href={`/api/reader/${projectPath(client, project)}/documents/${encodeURIComponent(doc)}/notes/export`}>
+            <Icon name="download" size={14} /><span className="hide-sm">CSV</span>
+          </a>
+        )}
         {onClose && <button className="btn btn-small" onClick={onClose} aria-label="Close notes">✕</button>}
       </div>
       {sections.length > 1 && (
