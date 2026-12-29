@@ -1,0 +1,1 @@
+export{g as javascript}from"./DocumentEditor-D_rTrq6_.js";
