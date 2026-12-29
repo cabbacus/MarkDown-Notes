@@ -1,0 +1,1 @@
+export{g as javascript}from"./DocumentEditor-DtTNT0Ms.js";
